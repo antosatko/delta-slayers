@@ -1,6 +1,13 @@
 use bevy::{camera::primitives::Aabb, prelude::*};
 use std::collections::HashSet;
 
+#[derive(Default)]
+struct OcclusionScratch {
+    processed: HashSet<Entity>,
+    pending: Vec<Entity>,
+    object_entities: Vec<Entity>,
+}
+
 use crate::gameplay::player::{GameplayCamera, PLAYER_VISUAL_HEIGHT, Player};
 
 const DEFAULT_OCCLUDED_OPACITY: f32 = 0.35;
@@ -53,6 +60,7 @@ pub(super) fn fade_occluding_objects(
     >,
     mut materials: ResMut<Assets<StandardMaterial>>,
     time: Res<Time>,
+    mut scratch: Local<OcclusionScratch>,
 ) {
     let (Ok(player), Ok(camera)) = (player.single(), camera.single()) else {
         return;
@@ -71,25 +79,24 @@ pub(super) fn fade_occluding_objects(
         0.0
     };
 
-    // Avoid processing a descendant twice when an authored tag is nested
-    // inside another tagged object's hierarchy.
-    let mut processed = HashSet::new();
-
+    // Reuse scratch collections across frames to avoid repeated allocation.
+    scratch.processed.clear();
     for (root, occluder) in &occluders {
-        let mut pending = vec![root];
-        let mut object_entities = Vec::new();
+        scratch.pending.clear();
+        scratch.object_entities.clear();
+        scratch.pending.push(root);
 
-        while let Some(entity) = pending.pop() {
-            if !processed.insert(entity) {
+        while let Some(entity) = scratch.pending.pop() {
+            if !scratch.processed.insert(entity) {
                 continue;
             }
-            object_entities.push(entity);
+            scratch.object_entities.push(entity);
             if let Ok(nested) = children.get(entity) {
-                pending.extend(nested.iter());
+                scratch.pending.extend(nested.iter());
             }
         }
 
-        let is_occluding = object_entities.iter().any(|entity| {
+        let is_occluding = scratch.object_entities.iter().any(|entity| {
             let Ok((transform, aabb)) = mesh_bounds.get(*entity) else {
                 return false;
             };
@@ -107,7 +114,7 @@ pub(super) fn fade_occluding_objects(
             1.0
         };
 
-        for entity in object_entities {
+        for &entity in &scratch.object_entities {
             let Ok((_, material_handle, state)) = renderables.get_mut(entity) else {
                 continue;
             };
