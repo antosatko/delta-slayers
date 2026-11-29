@@ -1,4 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="0" height="0" style="display:none" aria-hidden="true">
+  <!--
+    Carbon HUD icons. Each symbol is drawn on a 64 x 64 grid and keeps every
+    stroke inside an 8-unit safe margin (content between 10 and 54) so glyphs
+    never touch or bleed into neighbouring atlas cells. Regenerate the PNG atlas
+    with tools/build_icon_atlas.py after editing.
+  -->
   <defs>
     <style>
       .hud-stroke {
@@ -23,107 +29,121 @@
     </style>
   </defs>
   <symbol id="icon-health" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M32 53 C32 53 12 40.5 12 25.5 C12 19 17 14 23.2 14 C27.3 14 30.5 16.2 32 19.2 C33.5 16.2 36.7 14 40.8 14 C47 14 52 19 52 25.5 C52 40.5 32 53 32 53 Z" />
+    <path class="hud-tint" d="M32 50 C32 50 13 39 13 25.5 C13 19.6 17.6 15 22.8 15 C26.8 15 30.2 17.2 32 20.6 C33.8 17.2 37.2 15 41.2 15 C46.4 15 51 19.6 51 25.5 C51 39 32 50 32 50 Z" />
   </symbol>
   <symbol id="icon-shield" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M32 12 L48 18 V31 C48 42.5 40.8 50.2 32 54 C23.2 50.2 16 42.5 16 31 V18 Z" />
-    <path class="hud-stroke" d="M32 21 V43 M24 31 H40" />
+    <path class="hud-tint" d="M32 12 L48 17.5 V30 C48 40.8 41.4 48.2 32 52 C22.6 48.2 16 40.8 16 30 V17.5 Z" />
+    <path class="hud-stroke" d="M32 23 V41 M24.5 31 H39.5" />
   </symbol>
   <symbol id="icon-sword" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M48 14 L31 31 L26 26 L43 9 H48 Z" />
-    <path class="hud-stroke" d="M23 29 L35 41 M28.5 34.5 L18 45 M14 41 L23 50 M13 51 L18 46" />
+    <path class="hud-tint" d="M47 13 H51 V17 L30.5 37.5 L26.5 33.5 Z" />
+    <path class="hud-stroke" d="M21.5 31.5 L32.5 42.5 M27 37 L18 46" />
+    <circle class="hud-tint" cx="16" cy="48" r="3" />
   </symbol>
   <symbol id="icon-mana" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M32 11 L37.5 26.5 L53 32 L37.5 37.5 L32 53 L26.5 37.5 L11 32 L26.5 26.5 Z" />
+    <path class="hud-tint" d="M32 12 L36.5 27.5 L52 32 L36.5 36.5 L32 52 L27.5 36.5 L12 32 L27.5 27.5 Z" />
   </symbol>
   <symbol id="icon-stamina" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M36 11 L18 35 H31 L28 53 L46 29 H33 Z" />
+    <path class="hud-tint" d="M36 12 L19 35 H30.5 L27.5 52 L45 28.5 H33.5 Z" />
   </symbol>
   <symbol id="icon-skull" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M32 12 C21.5 12 15 18.5 15 28 C15 34.5 18.5 39 23 41.5 V50 H41 V41.5 C45.5 39 49 34.5 49 28 C49 18.5 42.5 12 32 12 Z" />
-    <circle class="hud-solid" cx="25.5" cy="29" r="3" />
-    <circle class="hud-solid" cx="38.5" cy="29" r="3" />
-    <path class="hud-stroke" d="M27 50 V44 M32 50 V44 M37 50 V44" />
+    <path class="hud-tint" d="M32 13 C21.5 13 14.5 20.2 14.5 29.2 C14.5 34.8 17.6 39 22 41 V48.5 C22 50.4 23.6 52 25.5 52 H38.5 C40.4 52 42 50.4 42 48.5 V41 C46.4 39 49.5 34.8 49.5 29.2 C49.5 20.2 42.5 13 32 13 Z" />
+    <circle class="hud-solid" cx="25.5" cy="30" r="4.5" />
+    <circle class="hud-solid" cx="38.5" cy="30" r="4.5" />
+    <path class="hud-stroke" d="M29 44 V51 M35 44 V51" />
   </symbol>
   <symbol id="icon-potion" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M27 12 H37 M29 12 V21 L19 34 C16.5 37.5 16.5 43 19.5 46.5 C21.5 48.8 24.5 50 28 50 H36 C39.5 50 42.5 48.8 44.5 46.5 C47.5 43 47.5 37.5 45 34 L35 21 V12" />
-    <path class="hud-tint" d="M22.5 34 H41.5 L43.5 37 C45.2 39.5 45.2 43 43.2 45.2 C41.5 47 39 48 36 48 H28 C25 48 22.5 47 20.8 45.2 C18.8 43 18.8 39.5 20.5 37 Z" />
+    <path class="hud-stroke" d="M24 13 H40" />
+    <path class="hud-tint" d="M28 13 V25 L17 45 C15.4 48.3 17.6 51.5 21 51.5 H43 C46.4 51.5 48.6 48.3 47 45 L36 25 V13" />
+    <path class="hud-stroke" d="M21.5 40 H42.5" />
   </symbol>
   <symbol id="icon-coin" viewBox="0 0 64 64">
     <circle class="hud-tint" cx="32" cy="32" r="19" />
-    <path class="hud-stroke" d="M32 21 V43 M27.5 26.5 C27.5 24.2 29.5 22.5 32 22.5 C34.5 22.5 36.5 24.2 36.5 26.2 C36.5 28.5 34.5 29.8 32 30.8 C29.5 31.8 27.5 33.2 27.5 35.8 C27.5 38 29.5 39.5 32 39.5 C34.5 39.5 36.5 37.8 36.5 35.5" />
+    <circle class="hud-stroke" cx="32" cy="32" r="12.5" />
+    <path class="hud-solid" d="M32 25 L37 32 L32 39 L27 32 Z" />
   </symbol>
   <symbol id="icon-chest" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M14 22 C14 17.5 17.5 14 22 14 H42 C46.5 14 50 17.5 50 22 V48 H14 Z" />
-    <path class="hud-stroke" d="M14 31 H50" />
-    <rect class="hud-solid" x="29" y="27" width="6" height="8" rx="1.5" />
+    <path class="hud-tint" d="M13 27 V21 C13 16.6 16.6 13 21 13 H43 C47.4 13 51 16.6 51 21 V27 Z" />
+    <rect class="hud-tint" x="13" y="27" width="38" height="23" rx="3" />
+    <path class="hud-stroke" d="M32 27 V34" />
   </symbol>
   <symbol id="icon-key" viewBox="0 0 64 64">
-    <circle class="hud-tint" cx="21" cy="32" r="9" />
-    <path class="hud-stroke" d="M30 32 H51 M44 32 V40 M50 32 V39" />
+    <circle class="hud-tint" cx="22" cy="32" r="9" />
+    <path class="hud-stroke" d="M31 32 H51 M44.5 32 V39 M50.5 32 V37.5" />
   </symbol>
   <symbol id="icon-quest" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M32 12 L49 32 L32 52 L15 32 Z" />
-    <path class="hud-stroke" d="M32 22 V34" />
-    <circle class="hud-solid" cx="32" cy="40.5" r="2.2" />
+    <path class="hud-tint" d="M32 12 L52 32 L32 52 L12 32 Z" />
+    <path class="hud-stroke" d="M32 23.5 V33.5" />
+    <circle class="hud-solid" cx="32" cy="40.5" r="2.5" />
   </symbol>
   <symbol id="icon-lock" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M23 28 V21 C23 16 27 12 32 12 C37 12 41 16 41 21 V28" />
+    <path class="hud-stroke" d="M23 28 V21.5 C23 16.5 27 12.5 32 12.5 C37 12.5 41 16.5 41 21.5 V28" />
     <rect class="hud-tint" x="17" y="28" width="30" height="22" rx="5" />
     <circle class="hud-solid" cx="32" cy="39" r="2.5" />
   </symbol>
   <symbol id="icon-nav-back" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M40 16 L23 32 L40 48" />
+    <path class="hud-stroke" d="M38.5 16 L22.5 32 L38.5 48" />
   </symbol>
   <symbol id="icon-nav-forward" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M24 16 L41 32 L24 48" />
+    <path class="hud-stroke" d="M25.5 16 L41.5 32 L25.5 48" />
   </symbol>
   <symbol id="icon-nav-confirm" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M15 34 L27 46 L49 20" />
+    <path class="hud-stroke" d="M15 33 L27 45 L49 20" />
   </symbol>
   <symbol id="icon-nav-cancel" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M18 18 L46 46 M46 18 L18 46" />
+    <path class="hud-stroke" d="M19 19 L45 45 M45 19 L19 45" />
   </symbol>
   <symbol id="icon-nav-menu" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M15 20 H49 M15 32 H49 M15 44 H49" />
+    <path class="hud-stroke" d="M15 21 H49 M15 32 H49 M15 43 H49" />
   </symbol>
   <symbol id="icon-nav-settings" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M29 12 H35 L36.2 17.2 C38 17.8 39.7 18.8 41.1 20 L46.2 18.2 L49.2 23.4 L45.3 27.1 C45.6 28.7 45.6 30.3 45.3 31.9 L49.2 35.6 L46.2 40.8 L41.1 39 C39.7 40.2 38 41.2 36.2 41.8 L35 47 H29 L27.8 41.8 C26 41.2 24.3 40.2 22.9 39 L17.8 40.8 L14.8 35.6 L18.7 31.9 C18.4 30.3 18.4 28.7 18.7 27.1 L14.8 23.4 L17.8 18.2 L22.9 20 C24.3 18.8 26 17.8 27.8 17.2 Z" />
-    <circle class="hud-stroke" cx="32" cy="29.5" r="5.5" />
+    <path class="hud-tint" d="M28.7 16.9 L29.3 12.2 L34.7 12.2 L35.3 16.9 L40.4 18.9 L44.1 16.1 L47.9 19.9 L45.1 23.6 L47.1 28.7 L51.8 29.3 L51.8 34.7 L47.1 35.3 L45.1 40.4 L47.9 44.1 L44.1 47.9 L40.4 45.1 L35.3 47.1 L34.7 51.8 L29.3 51.8 L28.7 47.1 L23.6 45.1 L19.9 47.9 L16.1 44.1 L18.9 40.4 L16.9 35.3 L12.2 34.7 L12.2 29.3 L16.9 28.7 L18.9 23.6 L16.1 19.9 L19.9 16.1 L23.6 18.9 Z" />
+    <circle class="hud-stroke" cx="32" cy="32" r="6" />
   </symbol>
   <symbol id="icon-contracts" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M18 11 H39 L47 19 V52 H18 Z" />
-    <path class="hud-stroke" d="M39 11 V19 H47 M25 28 H40 M25 36 H40 M25 44 H36" />
+    <path class="hud-tint" d="M18 12 H38 L46 20 V52 H18 Z" />
+    <path class="hud-stroke" d="M38 12 V20 H46 M24 29 H40 M24 37 H40 M24 45 H35" />
   </symbol>
   <symbol id="icon-character" viewBox="0 0 64 64">
-    <circle class="hud-tint" cx="32" cy="22" r="10" />
-    <path class="hud-tint" d="M13 52 C14.5 40.5 21.5 35 32 35 C42.5 35 49.5 40.5 51 52 Z" />
+    <circle class="hud-tint" cx="32" cy="22" r="9" />
+    <path class="hud-tint" d="M14 51 C15.5 40.5 22 35 32 35 C42 35 48.5 40.5 50 51 Z" />
   </symbol>
   <symbol id="icon-book" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M10 17 C19 13 26 15 32 20 C38 15 45 13 54 17 V49 C45 45 38 47 32 52 C26 47 19 45 10 49 Z" />
-    <path class="hud-stroke" d="M32 20 V52 M17 25 C22 24 26 25 28 27 M17 34 C22 33 26 34 28 36 M47 25 C42 24 38 25 36 27 M47 34 C42 33 38 34 36 36" />
+    <path class="hud-tint" d="M12 18 C20 14.5 26.5 16 32 20.5 C37.5 16 44 14.5 52 18 V48 C44 44.5 37.5 46 32 50.5 C26.5 46 20 44.5 12 48 Z" />
+    <path class="hud-stroke" d="M32 20.5 V50.5" />
   </symbol>
   <symbol id="icon-map" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M9 19 L25 13 L40 19 L55 13 V45 L40 51 L25 45 L9 51 Z" />
-    <path class="hud-stroke" d="M25 13 V45 M40 19 V51 M17 27 L20 25 M46 29 L50 27" />
+    <path class="hud-tint" d="M12 19 L25 14 L39 19 L52 14 V45 L39 50 L25 45 L12 50 Z" />
+    <path class="hud-stroke" d="M25 14 V45 M39 19 V50" />
   </symbol>
   <symbol id="icon-trade" viewBox="0 0 64 64">
-    <path class="hud-stroke" d="M12 23 H50 L42 15 M50 23 L42 31 M52 41 H14 L22 33 M14 41 L22 49" />
+    <path class="hud-stroke" d="M14 24 H48 M41 17 L48 24 L41 31 M50 40 H16 M23 33 L16 40 L23 47" />
   </symbol>
   <symbol id="icon-anvil" viewBox="0 0 64 64">
-    <path class="hud-tint" d="M10 26 H27 L33 19 H46 L54 27 L47 34 H40 L36 43 H47 V50 H16 V43 H25 L28 34 H16 Z" />
-    <path class="hud-stroke" d="M16 43 H48" />
+    <path class="hud-tint" d="M12 21 H50 V26 C50 29.3 47.3 32 44 32 H40 L37 40 H45 V48 H19 V40 H27 L24 32 H20 C15.6 32 12 28 12 21 Z" />
   </symbol>
   <symbol id="icon-search" viewBox="0 0 64 64">
-    <circle class="hud-tint" cx="27" cy="27" r="14" />
-    <path class="hud-stroke" d="M37 37 L52 52" />
+    <circle class="hud-tint" cx="28" cy="28" r="13" />
+    <path class="hud-stroke" d="M37.5 37.5 L50 50" />
   </symbol>
   <symbol id="icon-add" viewBox="0 0 64 64">
-    <circle class="hud-tint" cx="32" cy="32" r="20" />
-    <path class="hud-stroke" d="M32 21 V43 M21 32 H43" />
+    <circle class="hud-tint" cx="32" cy="32" r="19" />
+    <path class="hud-stroke" d="M32 23 V41 M23 32 H41" />
   </symbol>
   <symbol id="icon-compass" viewBox="0 0 64 64">
-    <circle class="hud-tint" cx="32" cy="32" r="21" />
-    <path class="hud-stroke" d="M39 23 L35 35 L23 41 L29 29 Z M32 9 V13 M32 51 V55 M9 32 H13 M51 32 H55" />
+    <circle class="hud-tint" cx="32" cy="32" r="19" />
+    <path class="hud-stroke" d="M39 25 L35 35 L25 39 L29 29 Z M32 14.5 V18 M32 46 V49.5 M14.5 32 H18 M46 32 H49.5" />
+  </symbol>
+  <symbol id="icon-wood" viewBox="0 0 64 64">
+    <path class="hud-tint" d="M15 14 H43 A5 8 0 0 1 43 30 H15 A5 8 0 0 1 15 14 Z" />
+    <ellipse class="hud-tint" cx="43" cy="22" rx="5" ry="8" />
+    <path class="hud-stroke" d="M18 20 H30 M23 25 H35" />
+    <path class="hud-tint" d="M19 34 H47 A5 8 0 0 1 47 50 H19 A5 8 0 0 1 19 34 Z" />
+    <ellipse class="hud-tint" cx="47" cy="42" rx="5" ry="8" />
+    <path class="hud-stroke" d="M22 40 H34 M27 45 H39" />
+  </symbol>
+  <symbol id="icon-stone" viewBox="0 0 64 64">
+    <path class="hud-tint" d="M13.5 42 L19.5 26 L31 16.5 L45 19.5 L51.5 34 L45 47.5 L22 50 Z" />
+    <path class="hud-stroke" d="M31 16.5 L29.5 32 L45 19.5 M29.5 32 L51.5 34 M29.5 32 L22 50" />
   </symbol>
 </svg>

@@ -72,7 +72,8 @@ pub fn handle_ui_input(
     }
 
     if let Some(active) = ui.active_panel()
-        && nearby.0 != Some(active) {
-            ui.remove(UiLayer::Panel(active));
-        }
+        && nearby.0 != Some(active)
+    {
+        ui.remove(UiLayer::Panel(active));
+    }
 }

@@ -1,12 +1,18 @@
 use bevy::prelude::*;
 
-use crate::gameplay::{
-    exploration::{ExplorationPortal, generate_seed},
-    zones::ZoneKind,
+use crate::{
+    gameplay::{
+        exploration::{ExplorationPortal, generate_seed},
+        zones::ZoneKind,
+    },
+    ui::stack::UiLayer,
 };
 
-#[derive(Component, Default, Clone)]
-pub(super) struct PanelRoot(pub(super) ZoneKind);
+/// Root of a window that is shown exactly while its `UiLayer` is on the
+/// UiStack. `game_window` attaches it; `overlay_visibility_projection` reads it.
+#[derive(Component, Default, Clone, Copy)]
+pub(super) struct OverlayRoot(pub(super) UiLayer);
+
 #[derive(Component, Default, Clone)]
 pub(super) struct PopupRoot;
 #[derive(Component, Default, Clone)]
@@ -14,14 +20,7 @@ pub(super) struct FastTravelButton(pub(super) ZoneKind);
 #[derive(Component, Default, Clone)]
 pub(super) struct FastTravelMenu;
 #[derive(Component, Default, Clone)]
-pub(super) struct GameMenuModal;
-#[derive(Component, Default, Clone)]
-pub(super) struct PauseOverlay;
-#[derive(Component, Default, Clone)]
 pub(super) struct MinimapZoneDot(pub(super) ZoneKind);
-
-#[derive(Component, Default, Clone, Copy)]
-pub(super) struct MinimapCompass;
 
 #[derive(Component, Clone, Copy, Default)]
 pub(super) struct MinimapExplorationDot(pub(super) i32, pub(super) i32);
@@ -41,9 +40,6 @@ pub(super) struct DeveloperSettingsPanelState {
 
 #[derive(Component, Default, Clone)]
 pub(super) struct DeveloperSettingsContentRoot;
-
-#[derive(Component, Default, Clone)]
-pub(super) struct SettingsPanelRoot;
 
 #[derive(Component, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PlayerSettingControl {
@@ -113,9 +109,6 @@ pub(super) enum ExplorationParameterControl {
     BiomeScale,
     MaxJumpHeight,
 }
-
-#[derive(Component, Default, Clone, Copy)]
-pub(super) struct ExplorationSetupRoot;
 
 #[derive(Component, Default, Clone, Copy)]
 pub(super) struct ExplorationSetupTileCountText;

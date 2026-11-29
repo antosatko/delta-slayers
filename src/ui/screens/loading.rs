@@ -124,11 +124,7 @@ pub(in crate::ui) fn animate_loading_bar(
     mut segments: Query<&mut Node, With<LoadingBarSegment>>,
 ) {
     *phase = (*phase + time.delta_secs() * 0.8) % 2.0;
-    let progress = if *phase <= 1.0 {
-        *phase
-    } else {
-        2.0 - *phase
-    };
+    let progress = if *phase <= 1.0 { *phase } else { 2.0 - *phase };
 
     for mut node in &mut segments {
         node.left = percent(progress * 70.0);

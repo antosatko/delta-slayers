@@ -152,14 +152,22 @@ pub struct CarbonPlugin;
 
 impl Plugin for CarbonPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CarbonTheme>().add_systems(
-            Update,
-            (
-                update_button_styles,
-                update_tab_labels,
-                update_reference_cards,
-            ),
-        );
+        app.init_resource::<CarbonTheme>()
+            .add_observer(crate::drag::drag_windows)
+            .add_systems(
+                Update,
+                (
+                    update_button_styles,
+                    update_tab_labels,
+                    update_reference_cards,
+                    (
+                        crate::drag::keep_draggables_in_view,
+                        crate::drag::apply_drag_offsets,
+                    )
+                        .chain(),
+                    crate::notifications::update_toasts,
+                ),
+            );
     }
 }
 

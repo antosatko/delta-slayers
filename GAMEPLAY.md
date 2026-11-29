@@ -45,7 +45,8 @@ Do not silently promote proposals or assumptions into decided mechanics.
   keyboard controls.
 - NPCs can move through the town; the current Godo prototype follows the
   player.
-- Blender-authored movement blockers define obstacles in the town.
+- A Blender-authored navmesh defines where characters can walk in the town;
+  click-to-move and NPCs route across it.
 
 These are useful prototype foundations. They should not be mistaken for a
 complete or final gameplay loop.

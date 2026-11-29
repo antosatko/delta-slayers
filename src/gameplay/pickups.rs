@@ -1,7 +1,8 @@
 use bevy::{camera::primitives::MeshAabb, prelude::*};
 
 use super::{
-    inventory::{InventoryItem, InventoryModel},
+    inventory::{InventoryItem, InventoryModel, ResourceKind},
+    notifications::GameNotice,
     player::{INTERACTION_HEIGHT, Player},
 };
 
@@ -265,6 +266,7 @@ pub(super) fn handle_pickup_request(
     nearby: Res<NearbyPickup>,
     mut pickups: Query<(&Pickup, &mut PickupRuntime)>,
     mut inventory: ResMut<InventoryModel>,
+    mut notices: MessageWriter<GameNotice>,
 ) {
     let Some(entity) = request.0.take() else {
         return;
@@ -277,16 +279,23 @@ pub(super) fn handle_pickup_request(
         return;
     };
 
+    let resource = ResourceKind::from(pickup.item);
     match collect_one(pickup, &mut runtime, &mut inventory) {
-        PickupResult::Collected { depleted: true } => {
-            // ChildOf uses linked spawning, so removing the authored root also
-            // removes its visual hierarchy.
-            commands.entity(entity).despawn();
+        PickupResult::Collected { depleted } => {
+            notices.write(GameNotice::PickedUp(resource));
+            if depleted {
+                // ChildOf uses linked spawning, so removing the authored root
+                // also removes its visual hierarchy.
+                commands.entity(entity).despawn();
+            }
         }
-        PickupResult::Collected { depleted: false }
-        | PickupResult::OnCooldown
-        | PickupResult::Empty
-        | PickupResult::OverCapacity => {}
+        PickupResult::OverCapacity => {
+            notices.write(GameNotice::PickupInventoryFull(resource));
+        }
+        PickupResult::OnCooldown => {
+            notices.write(GameNotice::PickupOnCooldown);
+        }
+        PickupResult::Empty => {}
     }
 }
 
@@ -419,5 +428,4 @@ mod tests {
         assert_eq!(runtime.remaining, 2);
         assert_eq!(runtime.cooldown_remaining, 0.0);
     }
-
 }

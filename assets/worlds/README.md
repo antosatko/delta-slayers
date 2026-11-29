@@ -23,7 +23,7 @@ Add these components to Blender Objects (or Empties where appropriate):
 | --- | --- |
 | `delta_slayers::gameplay::zones::TriggerBox` | Oriented interaction / fast-travel volume. Choose `kind`; the object's transform defines its bounds. |
 | `delta_slayers::gameplay::exploration::ExplorationPortal` | Opens a seeded procedural hex wilderness. Its fields configure the generated map; the object's transform defines the interaction volume. |
-| `delta_slayers::gameplay::player::MovementBlocker` | Invisible oriented box that blocks player movement; the object's transform defines its bounds. |
+| `delta_slayers::gameplay::navmesh::NavMesh` | Marks a mesh object as walkable floor. The player and NPCs stay on it, follow its height, and route across it. Hidden at runtime. |
 | `delta_slayers::gameplay::pickups::Pickup` | Makes an object interactable; configure its inventory action, item, finite or infinite stock, and cooldown. |
 | `delta_slayers::gameplay::spawning::SpawnPoint` | Spawn location. Choose `kind`; for Player points, a higher `priority` wins. |
 | `delta_slayers::gameplay::environment::ObjectSpawner` | Makes a tile model eligible for generated objects. Set its capacity rank and spawn chance. |
@@ -146,24 +146,59 @@ blockers where the jump limit is exceeded. This is a first exploration
 prototype: it does not yet persist discovered state or add resource
 gathering, ecology simulation, or NPC populations.
 
-### Invisible movement walls
+### Navmesh: where characters can walk
 
-Add `MovementBlocker` to a Blender Empty. The Empty's world transform defines
-an invisible box with local bounds from -1 to 1 on each axis; use its location,
-rotation, and scale to place and size the wall. For example, make the Empty
-thin on X (or Z) and long along the wall. Rotate it around the vertical Y axis
-to align it with angled walls. Keep the wall upright; pitch and roll are not
-supported.
+Walkable areas are authored as a navigation mesh instead of individual wall
+boxes. Model the floor the player may walk on as a simple mesh, select it, and
+add `delta_slayers::gameplay::navmesh::NavMesh` in the Skein panel. The game
+hides the object at runtime; its geometry is only used for navigation.
 
-The player has a circular horizontal footprint with a radius of 0.32 world
-units and a height of 1.6 units. Extend the blocker vertically far enough to
-overlap that body. Walls only block horizontal movement; the player can slide
-along their edges. Both click-to-move and WASD / arrow movement respect them.
-Spawn points and fast-travel teleports intentionally bypass wall collision.
+How the game uses it:
 
-Use an Empty rather than a visible mesh, so the blocker is not rendered. For
-editing, Blender's Empty display shape and size can be adjusted independently
-of its transform scale.
+- **Edges are walls.** The player and Godo cannot leave the navmesh and slide
+  along its edges. Leave holes where houses, trees, fences, or other props
+  stand; the gap's edges block movement around them. The player's footprint
+  radius is 0.32 m and the game keeps that clearance from edges itself, so
+  model the floor right up to the obstacle.
+- **Height follows the surface.** Characters stand on the mesh, so ramps,
+  stairs (model them as a ramp), and bridges lift them. Overlapping floors
+  (a bridge over a path) work; a character uses the floor nearest its current
+  height. Steps of up to 1 m between connected faces are walkable.
+- **Click-to-move finds a route.** Clicking anywhere routes around obstacles
+  over the mesh; clicks just off the mesh walk to the nearest floor point.
+  Clicks on a separate, unconnected piece are ignored. Godo routes to the
+  player the same way.
+
+Modelling tips:
+
+- Keep it low-poly: a few large faces route faster and more smoothly than a
+  dense grid. Triangles and quads are both fine; the exporter triangulates.
+- Faces must actually share vertices to be connected: merge by distance
+  (vertices closer than 1 cm are merged automatically) and avoid T-junctions,
+  where one face's vertex sits in the middle of another face's edge.
+- Faces steeper than about 60° are ignored, so walls accidentally left in the
+  mesh do no harm.
+- Several objects may carry `NavMesh`; they are merged into one navmesh, and
+  pieces whose edges share vertices are connected. Child meshes of a tagged
+  object are included.
+- Apply or keep scale and rotation as you like; the object's full world
+  transform is used.
+- Spawn points and fast-travel exits slightly off the navmesh are pulled onto
+  the nearest floor (within 4 m). Characters farther than 4 m from any
+  navmesh, such as on generated exploration maps, move freely.
+
+A world without any `NavMesh` object has no collision at all.
+
+#### Migrating from `MovementBlocker`
+
+`delta_slayers::gameplay::player::MovementBlocker` is no longer an authoring
+component; the game no longer registers it with Skein. Existing
+`MovementBlocker` components in `town-map.glb` (and in biome tile files) are
+ignored after this change. To migrate the town: fetch the Skein registry
+again, delete the old blocker Empties (or just their component), model a
+navmesh covering the walkable town ground with holes at the former walls, tag
+it with `NavMesh`, and re-export `town-map.glb`. Generated exploration maps
+still create their own cliff and perimeter walls internally.
 
 ### Spawn points
 

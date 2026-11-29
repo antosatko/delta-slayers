@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::gameplay::{
     inventory::{InventoryModel, ItemKind, ResourceKind},
+    notifications::GameNotice,
     zones::{NearbyZone, ZoneKind},
 };
 
@@ -97,7 +98,7 @@ pub const SELL_OFFERS: [SellOffer; 7] = [
     },
 ];
 
-/// Outcome of the most recent shop request, kept for player feedback.
+/// Outcome of a shop request. Every outcome is announced as a `GameNotice`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShopResult {
     Bought { good: ShopGood, price: u32 },
@@ -126,14 +127,12 @@ pub struct ShopRequest(pub Option<ShopAction>);
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct ShopModel {
     stock: [u32; BUY_OFFERS.len()],
-    last_result: Option<ShopResult>,
 }
 
 impl Default for ShopModel {
     fn default() -> Self {
         Self {
             stock: BUY_OFFERS.map(|offer| offer.initial_stock),
-            last_result: None,
         }
     }
 }
@@ -143,17 +142,11 @@ impl ShopModel {
         self.stock.get(index).copied()
     }
 
-    pub fn last_result(&self) -> Option<ShopResult> {
-        self.last_result
-    }
-
     pub fn apply(&mut self, action: ShopAction, inventory: &mut InventoryModel) -> ShopResult {
-        let result = match action {
+        match action {
             ShopAction::Buy(index) => self.buy(index, inventory),
             ShopAction::Sell(index) => sell(index, inventory),
-        };
-        self.last_result = Some(result);
-        result
+        }
     }
 
     fn buy(&mut self, index: usize, inventory: &mut InventoryModel) -> ShopResult {
@@ -224,15 +217,17 @@ pub(crate) fn apply_shop_request(
     nearby: Res<NearbyZone>,
     mut shop: ResMut<ShopModel>,
     mut inventory: ResMut<InventoryModel>,
+    mut notices: MessageWriter<GameNotice>,
 ) {
     let Some(action) = request.0.take() else {
         return;
     };
-    if nearby.0 != Some(ZoneKind::Shop) {
-        shop.last_result = Some(ShopResult::NotAtShop);
-        return;
-    }
-    shop.apply(action, &mut inventory);
+    let result = if nearby.0 == Some(ZoneKind::Shop) {
+        shop.apply(action, &mut inventory)
+    } else {
+        ShopResult::NotAtShop
+    };
+    notices.write(GameNotice::Shop(result));
 }
 
 /// Restocks the merchant and clears pending requests for each new session.
@@ -280,7 +275,6 @@ mod tests {
         assert_eq!(inventory.resource_amount(ResourceKind::Gold), 85);
         assert_eq!(owned_amount(&inventory, salad), before + 1);
         assert_eq!(shop.stock(index), Some(2));
-        assert_eq!(shop.last_result(), Some(result));
     }
 
     #[test]
@@ -372,7 +366,8 @@ mod tests {
     #[test]
     fn requests_outside_the_shop_zone_are_rejected() {
         let mut app = App::new();
-        app.init_resource::<ShopModel>()
+        app.add_message::<GameNotice>()
+            .init_resource::<ShopModel>()
             .init_resource::<InventoryModel>()
             .init_resource::<NearbyZone>()
             .insert_resource(ShopRequest(Some(ShopAction::Sell(0))))
@@ -380,10 +375,12 @@ mod tests {
 
         app.update();
 
-        assert_eq!(
-            app.world().resource::<ShopModel>().last_result(),
-            Some(ShopResult::NotAtShop)
-        );
+        let notices: Vec<_> = app
+            .world_mut()
+            .resource_mut::<bevy::ecs::message::Messages<GameNotice>>()
+            .drain()
+            .collect();
+        assert_eq!(notices, vec![GameNotice::Shop(ShopResult::NotAtShop)]);
         assert!(app.world().resource::<ShopRequest>().0.is_none());
     }
 }
