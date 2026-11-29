@@ -484,3 +484,16 @@ Keep the shared UI crate intentionally small and game-specific. Do not add a
 generic styling DSL, message bus abstraction, service locator, or a large
 plugin hierarchy without concrete pressure for one. Use Bevy resources,
 observers, system sets, and BSN scenes directly.
+
+
+## Performance and ECS practices
+
+- Keep simulation and presentation work in ECS systems; avoid entity-by-entity work outside systems except during setup, asset extraction, and map generation.
+- Prefer change-driven work for expensive derived state. If a system must run every frame, avoid rebuilding temporary collections or allocating per entity; reuse system-local scratch storage where practical.
+- Query filters and disjoint access (`Without<T>`) should be used to communicate non-overlapping access to Bevy and enable parallel scheduling when dependencies permit.
+- Keep explicit system ordering only for real dependencies (input, simulation, state transitions, and projection). Avoid broad `.chain()` groupings that serialize independent systems without a correctness requirement.
+- Use spatial broad-phase structures when blocker or object counts justify them; the current movement collision resolver tests blockers linearly and subdivides movement to prevent tunnelling. Do not introduce indexing complexity without profiling representative maps.
+- Procedural terrain sampling currently evaluates its noise field on demand. Any caching must remain keyed by map configuration/seed and be invalidated when map identity changes.
+- Occlusion traversal reuses system-local traversal collections rather than allocating fresh `HashSet` and `Vec` buffers each frame.
+
+Performance changes should preserve the existing authored GLB/Skein reflected component paths and data contracts unless migration of authoring assets is explicitly part of the task. Profile on target hardware and representative generated map sizes before adopting more complex optimizations.
