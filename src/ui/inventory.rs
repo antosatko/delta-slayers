@@ -1,8 +1,17 @@
 use bevy::prelude::*;
 
-use crate::gameplay::inventory::{
-    format_capacity, InventoryModel, ResourceKind,
-};
+use crate::gameplay::inventory::{InventoryModel, ItemKind, ResourceKind, format_capacity};
+
+/// Artwork shown for an item kind in inventory and shop tiles.
+pub(super) const fn item_art_path(kind: ItemKind) -> &'static str {
+    match kind {
+        ItemKind::EvilPup => "items/evil-pup.png",
+        ItemKind::Maurice => "items/maurice.webp",
+        ItemKind::Salad => "items/salad.jpg",
+        ItemKind::Scooby => "items/scooby.webp",
+        ItemKind::Theo => "items/theo.jpg",
+    }
+}
 
 #[derive(Resource, Clone, Debug, Default)]
 pub(super) struct InventoryViewModel {

@@ -1,6 +1,7 @@
 mod components;
 mod inventory;
 mod screens;
+mod shop;
 mod systems;
 
 pub mod stack;
@@ -21,6 +22,7 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<stack::UiStack>()
             .init_resource::<inventory::InventoryViewModel>()
+            .init_resource::<shop::ShopViewModel>()
             .init_resource::<components::PopupConfirmRequested>()
             .init_resource::<components::ExplorationDebugPanelState>()
             .init_resource::<components::DeveloperSettingsPanelState>()
@@ -77,6 +79,7 @@ impl Plugin for UiPlugin {
                     systems::exploration_debug_panel_projection,
                     systems::exploration_setup_projection,
                     inventory::sync_inventory_view_model,
+                    shop::sync_shop_view_model,
                 )
                     .chain()
                     .in_set(UiSet::Projection)

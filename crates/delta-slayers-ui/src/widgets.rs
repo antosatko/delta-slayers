@@ -375,6 +375,17 @@ pub fn item_art_tile(
     quantity: Option<&'static str>,
 ) -> impl Scene {
     let quantity = quantity.unwrap_or("");
+    item_art_card(asset_path, label, bsn! { Text(quantity) })
+}
+
+/// The tile used by `item_art_tile`, with a caller-supplied caption line.
+/// `caption` must provide the `Text`; it may add marker components so a
+/// projection system can keep the caption current. Font and colour are set here.
+pub fn item_art_card(
+    asset_path: &'static str,
+    label: &'static str,
+    caption: impl Scene,
+) -> impl Scene {
     bsn! {
         Node {
             width: px(112),
@@ -420,7 +431,7 @@ pub fn item_art_tile(
                 TextFont { font_size: px(11) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
-                Text(quantity)
+                @{caption}
                 TextFont { font_size: px(10) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
             ]

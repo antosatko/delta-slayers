@@ -245,6 +245,12 @@ impl InventoryModel {
         (index < self.items.len()).then(|| self.items.remove(index))
     }
 
+    /// Removes the most recently acquired instance of `kind`, if any.
+    pub fn leave_item_of_kind(&mut self, kind: ItemKind) -> Option<ItemInstance> {
+        let index = self.items.iter().rposition(|item| item.kind == kind)?;
+        self.leave_item_at(index)
+    }
+
     pub fn move_item(&mut self, index: usize, offset: isize) -> bool {
         let Some(destination) = index.checked_add_signed(offset) else {
             return false;
@@ -430,6 +436,25 @@ mod tests {
         );
 
         assert_eq!(inventory.leave_resource(ResourceKind::Gold, 5), 0);
+    }
+
+    #[test]
+    fn leaving_an_item_by_kind_removes_only_one_matching_instance() {
+        let mut inventory = InventoryModel::default();
+        let added = inventory.add_item_manually(ItemKind::Salad);
+
+        let removed = inventory.leave_item_of_kind(ItemKind::Salad).unwrap();
+
+        assert_eq!(removed.id, added);
+        assert_eq!(inventory.items().len(), 5);
+        assert!(
+            inventory
+                .items()
+                .iter()
+                .any(|item| item.kind == ItemKind::Salad)
+        );
+        assert!(inventory.leave_item_of_kind(ItemKind::EvilPup).is_some());
+        assert!(inventory.leave_item_of_kind(ItemKind::EvilPup).is_none());
     }
 
     #[test]

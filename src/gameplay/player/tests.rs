@@ -1,4 +1,5 @@
 use super::*;
+use super::{destination::*, movement::*};
 use super::camera::{CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE};
 
 #[test]

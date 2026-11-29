@@ -11,6 +11,7 @@ mod world;
 
 pub mod inventory;
 pub mod player;
+pub mod shop;
 pub mod zones;
 
 use bevy::{
@@ -76,15 +77,21 @@ impl Plugin for GameplayPlugin {
         .init_resource::<inventory::InventoryActionRequest>()
         .init_resource::<pickups::NearbyPickup>()
         .init_resource::<pickups::PickupRequest>()
+        .init_resource::<shop::ShopModel>()
+        .init_resource::<shop::ShopRequest>()
         .init_resource::<GameStartMode>()
         .init_resource::<player::MovementTarget>()
         .init_resource::<player::PlayerSettings>()
         .add_systems(Startup, environment::load_assets)
         .add_systems(Update, environment::collect_assets)
-        .add_systems(OnEnter(AppState::Loading), world::setup_game)
+        .add_systems(
+            OnEnter(AppState::Loading),
+            (world::setup_game, shop::reset_shop),
+        )
         .add_systems(
             Update,
-            inventory::apply_inventory_action
+            (inventory::apply_inventory_action, shop::apply_shop_request)
+                .chain()
                 .after(UiSet::Input)
                 .before(UiSet::Projection)
                 .run_if(in_state(AppState::InGame)),
@@ -174,6 +181,7 @@ fn gameplay_simulation_allowed(ui_state: &UiStack) -> bool {
         && !ui_state.game_menu_open()
         && !ui_state.exploration_setup_open()
         && !ui_state.inventory_open()
+        && ui_state.active_panel().is_none()
 }
 
 fn camera_input_allowed(ui_state: &UiStack) -> bool {
@@ -203,6 +211,16 @@ mod tests {
         ui.reset();
         ui.push(UiLayer::GameMenu);
         assert!(!gameplay_simulation_allowed(&ui));
+    }
+
+    #[test]
+    fn zone_windows_pause_gameplay_like_the_inventory() {
+        let mut ui = UiStack::default();
+        ui.push(UiLayer::Panel(zones::ZoneKind::Shop));
+        assert!(!gameplay_simulation_allowed(&ui));
+
+        ui.remove(UiLayer::Panel(zones::ZoneKind::Shop));
+        assert!(gameplay_simulation_allowed(&ui));
     }
 
     #[test]

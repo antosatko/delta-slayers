@@ -16,13 +16,14 @@ use bevy::{
 };
 use delta_slayers_ui::{
     CarbonButtonTone, CarbonIcon, CarbonTheme, action_button, eyebrow_text, gear_slot,
-    item_art_tile, key_hint, muted_text, page_header, page_title, panel, section_header,
+    item_art_tile, key_hint, muted_text, page_title, panel, section_header,
 };
 
 use crate::{
     app::state::AppState,
     gameplay::{
         exploration::{ExplorationPortal, ExplorationTravelRequest, PortalAction},
+        inventory::ItemKind,
         zones::{FastTravelRequest, ZoneKind},
     },
     ui::{
@@ -36,9 +37,17 @@ use crate::{
             PopupConfirmRequested, PopupRoot,
             SettingsPanelRoot,
         },
-        inventory::{InventoryCapacityText, InventoryResourcesText, InventoryRoot, InventoryStatusText},
+        inventory::{
+            InventoryCapacityText, InventoryResourcesText, InventoryRoot, InventoryStatusText,
+            item_art_path,
+        },
         stack::{UiLayer, UiStack},
     },
+};
+
+use super::window::{
+    WindowHeader, overlay_backdrop, overlay_dialog, overlay_window, tile_grid, window_columns,
+    window_summary,
 };
 
 /// All in-game UI is declared as BSN scenes. Gameplay setup must not spawn UI.
@@ -51,7 +60,7 @@ pub(in crate::ui) fn scene() -> impl SceneList {
         IsDefaultUiCamera
         DespawnOnExit::<AppState>(AppState::InGame)
         --
-        @shop_panel()
+        @super::shop::shop_panel()
         --
         @guild_panel()
         --
@@ -75,66 +84,44 @@ pub(in crate::ui) fn scene() -> impl SceneList {
     }
 }
 
-fn zone_panel(
-    kind: ZoneKind,
-    title: &'static str,
-    icon: CarbonIcon,
-    section: &'static str,
-    description: &'static str,
-) -> impl Scene {
+fn guild_panel() -> impl Scene {
+    let header = WindowHeader {
+        title: "Guild",
+        help_title: "Guild board",
+        help_description: "Guild contracts and party services will be shown here when those systems are implemented.",
+        close_key: "ESC",
+        close_label: "Leave the guild",
+    };
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(16),
-            left: px(16),
-            right: px(16),
-            width: px(390),
-            max_width: percent(100),
-            min_width: px(0),
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(10)
-        PanelRoot(kind)
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            @panel(percent(100))
-            Children [
-                @page_title(title)
-                --
-                @section_header(icon, section)
-                --
+        @overlay_window(10, UiLayer::Panel(ZoneKind::Guild), header, bsn_list! {
+            @window_summary(bsn_list! {
                 @eyebrow_text("NOT AVAILABLE YET")
                 --
-                @muted_text(description, 13.0)
-                --
-                @key_hint("ESC", "Close this window")
-            ]
-        ]
+                @muted_text("Guild contracts and party services will be shown here when those systems are implemented.", 13.0)
+            })
+            --
+            @window_columns(
+                bsn_list! {
+                    @panel(percent(100))
+                    Children [
+                        @section_header(CarbonIcon::Contracts, "Guild board")
+                        --
+                        @muted_text("No contracts are posted.", 12.0)
+                    ]
+                },
+                bsn_list! {
+                    @panel(percent(100))
+                    Children [
+                        @section_header(CarbonIcon::Character, "Party services")
+                        --
+                        @muted_text("Party services are not implemented yet.", 12.0)
+                    ]
+                }
+            )
+        })
+        PanelRoot(ZoneKind::Guild)
     }
 }
-
-fn shop_panel() -> impl Scene {
-    zone_panel(
-        ZoneKind::Shop,
-        "Shop",
-        CarbonIcon::Trade,
-        "Merchant stock",
-        "Trading is not connected yet. This panel will hold merchant offers and purchase details.",
-    )
-}
-
-fn guild_panel() -> impl Scene {
-    zone_panel(
-        ZoneKind::Guild,
-        "Guild",
-        CarbonIcon::Contracts,
-        "Guild board",
-        "Guild contracts and party services will be shown here when those systems are implemented.",
-    )
-}
-
 fn interaction_prompt() -> impl Scene {
     bsn! {
         Node {
@@ -267,24 +254,8 @@ fn exploration_setup_panel() -> impl Scene {
         .map_or(0, |seed| seed.min(i64::MAX as u64) as i64);
 
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            right: px(0),
-            bottom: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(18)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        BackgroundColor(Color::srgba(0.025, 0.035, 0.05, 0.82))
-        bevy::ui::GlobalZIndex(22)
+        @overlay_backdrop(22)
         ExplorationSetupRoot
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
         Children [
             Node {
                 width: px(680),
@@ -775,132 +746,39 @@ fn minimap_zone_dot(kind: ZoneKind) -> impl Scene {
 }
 
 fn inventory_scene() -> impl Scene {
+    let header = WindowHeader {
+        title: "Inventory",
+        help_title: "Carried inventory",
+        help_description: "Resources are stored in stacks. Items are individual pieces of loot. Both contribute to capacity.",
+        close_key: "RMB",
+        close_label: "Close inventory",
+    };
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(12)
+        @overlay_window(12, UiLayer::Inventory, header, bsn_list! {
+            @window_summary(bsn_list! {
+                Text("Capacity")
+                TextFont { font_size: px(13) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                --
+                Text("Capacity: 0.00 / 100.00")
+                InventoryCapacityText
+                TextFont { font_size: px(20) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+                --
+                Text("Within capacity")
+                InventoryStatusText
+                TextFont { font_size: px(12) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            })
+            --
+            @window_columns(
+                bsn_list! { @character_panel() -- @resources_panel() },
+                bsn_list! { @inventory_items() }
+            )
+        })
         InventoryRoot
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: percent(100),
-                height: percent(100),
-                max_width: px(1160),
-                max_height: px(780),
-                min_width: px(0),
-                min_height: px(0),
-                overflow: Overflow::clip(),
-                padding: UiRect::all(px(14)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Stretch,
-                row_gap: px(14),
-                border_radius: BorderRadius::all(px(9)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel)))
-            Children [
-                @page_header(
-                    "Inventory",
-                    "Carried inventory",
-                    "Resources are stored in stacks. Items are individual pieces of loot. Both contribute to capacity."
-                )
-                --
-                Node {
-                    width: percent(100),
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: px(12),
-                    row_gap: px(8),
-                }
-                Children [
-                    @key_hint("RMB", "Close inventory")
-                    --
-                    @action_button("Close", CarbonIcon::Close, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                        ui.remove(UiLayer::Inventory);
-                    })
-                ]
-                --
-                Node {
-                    width: percent(100),
-                    padding: UiRect::all(px(12)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(6),
-                    border_radius: BorderRadius::all(px(7)),
-                }
-                template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
-                Children [
-                    Text("Capacity")
-                    TextFont { font_size: px(13) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                    --
-                    Text("Capacity: 0.00 / 100.00")
-                    InventoryCapacityText
-                    TextFont { font_size: px(20) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-                    --
-                    Text("Within capacity")
-                    InventoryStatusText
-                    TextFont { font_size: px(12) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                ]
-                --
-                Node {
-                    width: percent(100),
-                    flex_grow: 1.0,
-                    min_width: px(0),
-                    min_height: px(0),
-                    overflow: Overflow::scroll(),
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    align_items: AlignItems::Start,
-                    column_gap: px(14),
-                    row_gap: px(14),
-                }
-                Children [
-                    Node {
-                        width: px(260),
-                        flex_basis: px(240),
-                        min_width: px(190),
-                        flex_shrink: 1.0,
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(12),
-                    }
-                    Children [
-                        @character_panel()
-                        --
-                        @resources_panel()
-                    ]
-                    --
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: px(420),
-                        min_width: px(240),
-                        flex_shrink: 1.0,
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(12),
-                    }
-                    Children [
-                        @inventory_items()
-                    ]
-                ]
-            ]
-        ]
     }
 }
-
 fn character_panel() -> impl Scene {
     bsn! {
         @panel(percent(100))
@@ -975,95 +853,67 @@ fn inventory_items() -> impl Scene {
         Children [
             @section_header(CarbonIcon::Inventory, "Carried items")
             --
-            Node {
-                width: percent(100),
-                min_width: px(0),
-                min_height: px(112),
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                align_content: AlignContent::Start,
-                align_items: AlignItems::Start,
-                column_gap: px(8),
-                row_gap: px(8),
-            }
-            Children [
-                @item_art_tile("items/evil-pup.png", "Evil pup", None)
+            @tile_grid(bsn_list! {
+                @item_art_tile(item_art_path(ItemKind::EvilPup), "Evil pup", None)
                 --
-                @item_art_tile("items/maurice.webp", "Maurice", None)
+                @item_art_tile(item_art_path(ItemKind::Maurice), "Maurice", None)
                 --
-                @item_art_tile("items/salad.jpg", "Salad", None)
+                @item_art_tile(item_art_path(ItemKind::Salad), "Salad", None)
                 --
-                @item_art_tile("items/scooby.webp", "Scooby", None)
+                @item_art_tile(item_art_path(ItemKind::Scooby), "Scooby", None)
                 --
-                @item_art_tile("items/theo.jpg", "Theo", None)
-            ]
+                @item_art_tile(item_art_path(ItemKind::Theo), "Theo", None)
+            })
         ]
     }
 }
-
 fn player_settings_panel() -> impl Scene {
     let defaults = crate::gameplay::player::PlayerSettings::default();
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0), left: px(0), width: percent(100), height: percent(100),
-            padding: UiRect::all(px(18)), justify_content: JustifyContent::Center, align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(32)
-        SettingsPanelRoot
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node { width: px(620), max_width: percent(96), max_height: percent(94), min_width: px(0), overflow: Overflow::scroll() }
+        @overlay_dialog(32, px(620), bsn_list! {
+            @page_title("Settings")
+            --
+            @action_button("Restore defaults", CarbonIcon::Back, CarbonButtonTone::Ghost)
+            on(|_activate: On<Activate>, mut settings: ResMut<crate::gameplay::player::PlayerSettings>| { *settings = default(); })
+            --
+            @section_header(CarbonIcon::Settings, "Camera")
+            --
+            @player_setting_control("Pan sensitivity", "Middle-mouse drag speed.", PlayerSettingControl::PanSensitivity, defaults.camera_pan_sensitivity, 0.0002, 0.01, 0.0001, 4)
+            --
+            @player_setting_control("Zoom sensitivity", "Scroll-wheel zoom per line.", PlayerSettingControl::ZoomSensitivity, defaults.camera_zoom_sensitivity, 0.1, 2.0, 0.05, 2)
+            --
+            @player_setting_control("Tilt scroll speed", "Camera tilt change per scroll line.", PlayerSettingControl::PitchSensitivity, defaults.camera_pitch_sensitivity, 0.002, 0.06, 0.002, 3)
+            --
+            @player_auto_lock_setting()
+            --
+            @section_header(CarbonIcon::Character, "Movement")
+            --
+            @player_setting_control("Walk speed", "Normal keyboard and click-to-move speed.", PlayerSettingControl::WalkSpeed, defaults.walk_speed, 1.0, 12.0, 0.25, 2)
+            --
+            @player_setting_control("Sprint speed", "Speed while holding Shift.", PlayerSettingControl::SprintSpeed, defaults.sprint_speed, 1.0, 20.0, 0.25, 2)
+            --
+            @action_button("Developer settings", CarbonIcon::Settings, CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut state: ResMut<DeveloperSettingsPanelState>| { state.expanded = !state.expanded; })
+            --
+            Node { width: percent(100), padding: UiRect::all(px(10)), flex_direction: FlexDirection::Column, row_gap: px(8) }
+            DeveloperSettingsContentRoot
+            Visibility::Hidden
             Children [
-                @panel(percent(100))
-                Children [
-                    @page_title("Settings")
-                    --
-                    @action_button("Restore defaults", CarbonIcon::Back, CarbonButtonTone::Ghost)
-                    on(|_activate: On<Activate>, mut settings: ResMut<crate::gameplay::player::PlayerSettings>| { *settings = default(); })
-                    --
-                    @section_header(CarbonIcon::Settings, "Camera")
-                    --
-                    @player_setting_control("Pan sensitivity", "Middle-mouse drag speed.", PlayerSettingControl::PanSensitivity, defaults.camera_pan_sensitivity, 0.0002, 0.01, 0.0001, 4)
-                    --
-                    @player_setting_control("Zoom sensitivity", "Scroll-wheel zoom per line.", PlayerSettingControl::ZoomSensitivity, defaults.camera_zoom_sensitivity, 0.1, 2.0, 0.05, 2)
-                    --
-                    @player_setting_control("Tilt scroll speed", "Camera tilt change per scroll line.", PlayerSettingControl::PitchSensitivity, defaults.camera_pitch_sensitivity, 0.002, 0.06, 0.002, 3)
-                    --
-                    @player_auto_lock_setting()
-                    --
-                    @section_header(CarbonIcon::Character, "Movement")
-                    --
-                    @player_setting_control("Walk speed", "Normal keyboard and click-to-move speed.", PlayerSettingControl::WalkSpeed, defaults.walk_speed, 1.0, 12.0, 0.25, 2)
-                    --
-                    @player_setting_control("Sprint speed", "Speed while holding Shift.", PlayerSettingControl::SprintSpeed, defaults.sprint_speed, 1.0, 20.0, 0.25, 2)
-                    --
-                    @action_button("Developer settings", CarbonIcon::Settings, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut state: ResMut<DeveloperSettingsPanelState>| { state.expanded = !state.expanded; })
-                    --
-                    Node { width: percent(100), padding: UiRect::all(px(10)), flex_direction: FlexDirection::Column, row_gap: px(8) }
-                    DeveloperSettingsContentRoot
-                    Visibility::Hidden
-                    Children [
-                        @eyebrow_text("DEVELOPER")
-                        --
-                        @muted_text("Experimental controls for debugging the current session.", 12.0)
-                        --
-                        @action_button("Toggle exploration debug panel", CarbonIcon::Map, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| { state.visible = !state.visible; })
-                        --
-                        @action_button("Reset free-camera offset", CarbonIcon::Back, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut cameras: Query<&mut crate::gameplay::player::GameplayCamera>| { if let Ok(mut camera) = cameras.single_mut() { camera.pan_offset = Vec3::ZERO; } })
-                    ]
-                    --
-                    @action_button("Back", CarbonIcon::Back, CarbonButtonTone::Primary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.remove(UiLayer::Settings); })
-                ]
+                @eyebrow_text("DEVELOPER")
+                --
+                @muted_text("Experimental controls for debugging the current session.", 12.0)
+                --
+                @action_button("Toggle exploration debug panel", CarbonIcon::Map, CarbonButtonTone::Secondary)
+                on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| { state.visible = !state.visible; })
+                --
+                @action_button("Reset free-camera offset", CarbonIcon::Back, CarbonButtonTone::Secondary)
+                on(|_activate: On<Activate>, mut cameras: Query<&mut crate::gameplay::player::GameplayCamera>| { if let Ok(mut camera) = cameras.single_mut() { camera.pan_offset = Vec3::ZERO; } })
             ]
-        ]
+            --
+            @action_button("Back", CarbonIcon::Back, CarbonButtonTone::Primary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.remove(UiLayer::Settings); })
+        })
+        SettingsPanelRoot
     }
 }
 
@@ -1164,48 +1014,21 @@ pub(in crate::ui) fn player_setting_value_changed(
 }
 fn game_menu_modal() -> impl Scene {
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(30)
+        @overlay_dialog(30, px(360), bsn_list! {
+            @page_title("Game menu")
+            --
+            @muted_text("The current session is suspended while this menu is open.", 12.0)
+            --
+            @game_menu_action("Continue", CarbonIcon::Back, GameMenuAction::Continue, CarbonButtonTone::Primary)
+            --
+            @action_button("Settings", CarbonIcon::Settings, CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Settings); })
+            --
+            @game_menu_action("Exit to main menu", CarbonIcon::Compass, GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
+            --
+            @game_menu_action("Exit to desktop", CarbonIcon::Close, GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
+        })
         GameMenuModal
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: px(360),
-                max_width: percent(92),
-                min_width: px(0),
-                max_height: percent(90),
-                overflow: Overflow::scroll(),
-            }
-            Children [
-                @panel(percent(100))
-                Children [
-                    @page_title("Game menu")
-                    --
-                    @muted_text("The current session is suspended while this menu is open.", 12.0)
-                    --
-                    @game_menu_action("Continue", CarbonIcon::Back, GameMenuAction::Continue, CarbonButtonTone::Primary)
-                    --
-                    @action_button("Settings", CarbonIcon::Settings, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Settings); })
-                    --
-                    @game_menu_action("Exit to main menu", CarbonIcon::Compass, GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
-                    --
-                    @game_menu_action("Exit to desktop", CarbonIcon::Close, GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
-                ]
-            ]
-        ]
     }
 }
 
@@ -1245,48 +1068,21 @@ fn game_menu_action(
 
 fn pause_overlay() -> impl Scene {
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(25)
+        @overlay_dialog(25, px(340), bsn_list! {
+            @page_title("Paused")
+            --
+            @muted_text("Press P to resume or use the actions below.", 12.0)
+            --
+            @action_button("Resume", CarbonIcon::Back, CarbonButtonTone::Primary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
+                ui.remove(UiLayer::Pause);
+            })
+            --
+            @action_button("Open game menu", CarbonIcon::Settings, CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
+                ui.push(UiLayer::GameMenu);
+            })
+        })
         PauseOverlay
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: px(340),
-                max_width: percent(92),
-                min_width: px(0),
-                max_height: percent(90),
-                overflow: Overflow::scroll(),
-            }
-            Children [
-                @panel(percent(100))
-                Children [
-                    @page_title("Paused")
-                    --
-                    @muted_text("Press P to resume or use the actions below.", 12.0)
-                    --
-                    @action_button("Resume", CarbonIcon::Back, CarbonButtonTone::Primary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                        ui.remove(UiLayer::Pause);
-                    })
-                    --
-                    @action_button("Open game menu", CarbonIcon::Settings, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                        ui.push(UiLayer::GameMenu);
-                    })
-                ]
-            ]
-        ]
     }
 }

@@ -42,6 +42,7 @@ Within those areas:
 | `gameplay/exploration/terrain.rs` | Biome/noise sampling and smooth terrain elevation synchronization |
 | `gameplay/exploration/hex.rs` | Axial coordinates, hex layout, and neighbor geometry |
 | `gameplay/inventory.rs` | Resource stacks, item instances, capacity accounting, inventory actions, and automatic-acquisition rules |
+| `gameplay/shop.rs` | Merchant catalog, session stock, buy/sell rules, and shop requests |
 | `gameplay/pickups.rs` | Blender-authored pickup configuration, proximity detection, cooldowns, and inventory actions |
 | `gameplay/world.rs` | In-game world setup and the world-ready transition |
 | `gameplay/npc.rs` | NPC movement that reuses the player collision resolver |
@@ -52,7 +53,9 @@ Within those areas:
 | `ui/stack.rs` | UI overlay navigation stack |
 | `ui/components.rs` | UI marker components and UI-only requests |
 | `ui/inventory.rs` | Inventory ViewModel, UI labels, and model-to-view projection |
-| `ui/screens/` | BSN scene definitions for loading, gameplay, main menu, player settings, and placeholder screens |
+| `ui/shop.rs` | Shop ViewModel, label markers, and shop projection |
+| `ui/screens/` | BSN scene definitions for loading, gameplay, main menu, player settings, shop, and placeholder screens |
+| `ui/screens/window.rs` | Shared overlay shells: backdrop, window, dialog, summary strip, two-column body, and tile grid |
 | `ui/systems/input.rs` | UI input and navigation actions |
 | `ui/systems/projection.rs` | Visibility, cursor, and minimap projection |
 | `ui/mod.rs` | UI plugin composition and system ordering |
@@ -266,6 +269,24 @@ The generator is a first exploration pass, not the final ecosystem system. It
 does not yet save map discovery, resource nodes, time progression, tribal
 relations, or NPC populations.
 
+## Shop
+
+Standing in the Shop `TriggerBox` and pressing E pushes
+`UiLayer::Panel(ZoneKind::Shop)`, which shows the shop window from
+`ui/screens/shop.rs`. Like the inventory, it uses the shared `overlay_window`:
+a summary strip (balance, last trade result, capacity), a Resources sidebar
+with Buy and Sell lines for Wood and Stone, and inventory-style art tiles for
+merchant stock and the player's sellable items. Gold is the currency. The
+fixed catalog in `gameplay/shop.rs` lists buy offers with finite stock and
+sell offers for Wood, Stone, and every item kind. Each button trades one unit
+by writing a `ShopAction` to `ShopRequest`; `apply_shop_request` performs it
+only while `NearbyZone` is the shop and records a `ShopResult` that the window
+shows as feedback. Purchases are manual inventory actions, so they may exceed
+capacity; selling an item removes its most recently acquired instance. Stock is
+restored at the start of each gameplay session and is not saved. Prices are
+placeholder values. Zone windows (Shop and Guild) pause the simulation in the
+same way as the inventory.
+
 ## Persistence
 
 The quick-save is stored in `save.txt` in the working directory. Version 3
@@ -283,7 +304,7 @@ MVVM is a separation of responsibilities, not a framework layered on top of
 Bevy:
 
 - Model: gameplay/domain resources and components. Examples include
-  InventoryModel, VisitedZones, NearbyZone, and FastTravelRequest.
+  InventoryModel, ShopModel, VisitedZones, NearbyZone, and FastTravelRequest.
 - ViewModel: presentation-ready state derived from the model. InventoryViewModel holds display labels for capacity, overload status, and resource quantities. Add item summaries, equipment
   labels, or sorting state here when a real feature needs them.
 - View: BSN scene functions under ui/screens/. A view describes hierarchy,
@@ -324,7 +345,7 @@ Current layers:
 
 The gameplay cursor is always visible and ungrabbed. It is configured when
 entering InGame rather than rewritten every frame. Opening an overlay does not
-change cursor mode. Inventory is a pausing overlay: player and NPC movement,
+change cursor mode. Inventory and zone windows (Shop, Guild) are pausing overlays: player and NPC movement,
 portal detection, pickup detection, and gameplay simulation pause while it is
 open. Inventory actions and fast-travel requests remain available. Cursor-based
 movement targeting and camera pan/zoom remain blocked over the UI. Every interactive
@@ -369,6 +390,27 @@ spawn point. Load Save remains a placeholder until a save-selection interface
 is implemented. All five main-menu actions use
 the same neutral secondary-button style. Both start actions share the same
 Loading transition and communicate their intent through GameStartMode.
+
+## Shared overlay shells
+
+Every in-game overlay is composed from the scenes in `ui/screens/window.rs`
+rather than hand-rolling its own backdrop and frame:
+
+- `overlay_backdrop(z)`: dimmed full-screen root with the pointer hit region,
+  hidden by default and despawned with InGame. All overlays use it.
+- `overlay_window(z, layer, header, contents)`: full-size screen with a
+  `page_header`, close hint, and Close button that removes `layer` from the
+  UiStack. Used by Inventory, Shop, and Guild.
+- `overlay_dialog(z, width, contents)`: compact centred panel. Used by the game
+  menu, pause overlay, and settings. The exploration setup dialog keeps its
+  Feathers pane but sits on the shared backdrop.
+- `window_summary`, `window_columns`, and `tile_grid` give windows the same
+  summary strip, sidebar/main column body, and item-tile layout.
+
+Callers attach their root marker (`InventoryRoot`, `PanelRoot(kind)`, ...) to
+the returned scene; projection systems still own Visibility. Item artwork is
+shown with `item_art_tile`, or `item_art_card` when the caption must be kept
+current by a projection system. New menus should use these shells.
 
 ## Visual hierarchy and Feathers-based controls
 
