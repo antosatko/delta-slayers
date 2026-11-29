@@ -25,6 +25,7 @@ Current features:
 - Moving sprites with subtle squash-and-stretch animation
 - 2D billboard entities that face the camera
 - Oriented Blender-authored trigger boxes for Shop and Guild interactions
+- Shop panel for buying and selling resources and items with Gold
 - Seeded procedural hex exploration maps with biome regions, terrain height, and a return portal
 - Inventory overlay with equipment, item artwork, resources, and fast-travel choices
 - Player-oriented minimap

@@ -1,5 +1,6 @@
-use super::*;
 use super::camera::{CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE};
+use super::*;
+use super::{destination::*, movement::*};
 
 #[test]
 fn click_sets_a_destination_immediately() {
@@ -35,7 +36,7 @@ fn clearing_destination_also_resets_hold_state() {
     assert!(target.should_update_from_cursor(true, true, 0.016, false));
     target.clear();
 
-    assert!(target.destination.is_none());
+    assert!(target.destination().is_none());
     assert!(!target.should_update_from_cursor(true, false, 0.2, false));
 }
 
@@ -257,48 +258,24 @@ fn scroll_tilt_uses_the_default_configurable_increment_and_previous_range() {
 
 #[test]
 fn scrolling_in_zooms_in_and_flattens_the_view() {
-    assert!(
-        camera_distance_after_scroll(
-            CAMERA_DISTANCE,
-            1.0,
-            0.65
-        ) < CAMERA_DISTANCE
-    );
-    assert!(
-        camera_pitch_after_scroll(CAMERA_DEFAULT_PITCH, 1.0, 0.02) > CAMERA_DEFAULT_PITCH
-    );
+    assert!(camera_distance_after_scroll(CAMERA_DISTANCE, 1.0, 0.65) < CAMERA_DISTANCE);
+    assert!(camera_pitch_after_scroll(CAMERA_DEFAULT_PITCH, 1.0, 0.02) > CAMERA_DEFAULT_PITCH);
 }
 
 #[test]
 fn scrolling_out_zooms_out_and_raises_the_view() {
-    assert!(
-        camera_distance_after_scroll(
-            CAMERA_DISTANCE,
-            -1.0,
-            0.65
-        ) > CAMERA_DISTANCE
-    );
-    assert!(
-        camera_pitch_after_scroll(CAMERA_DEFAULT_PITCH, -1.0, 0.02) < CAMERA_DEFAULT_PITCH
-    );
+    assert!(camera_distance_after_scroll(CAMERA_DISTANCE, -1.0, 0.65) > CAMERA_DISTANCE);
+    assert!(camera_pitch_after_scroll(CAMERA_DEFAULT_PITCH, -1.0, 0.02) < CAMERA_DEFAULT_PITCH);
 }
 
 #[test]
 fn camera_adjustments_stay_within_their_limits() {
     assert_eq!(
-        camera_distance_after_scroll(
-            CAMERA_MIN_DISTANCE,
-            10.0,
-            0.65
-        ),
+        camera_distance_after_scroll(CAMERA_MIN_DISTANCE, 10.0, 0.65),
         CAMERA_MIN_DISTANCE
     );
     assert_eq!(
-        camera_distance_after_scroll(
-            CAMERA_MAX_DISTANCE,
-            -10.0,
-            0.65
-        ),
+        camera_distance_after_scroll(CAMERA_MAX_DISTANCE, -10.0, 0.65),
         CAMERA_MAX_DISTANCE
     );
     assert_eq!(

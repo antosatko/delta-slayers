@@ -1,6 +1,8 @@
 mod components;
 mod inventory;
+mod notifications;
 mod screens;
+mod shop;
 mod systems;
 
 pub mod stack;
@@ -21,6 +23,8 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<stack::UiStack>()
             .init_resource::<inventory::InventoryViewModel>()
+            .init_resource::<shop::ShopViewModel>()
+            .init_resource::<notifications::NotificationViewModel>()
             .init_resource::<components::PopupConfirmRequested>()
             .init_resource::<components::ExplorationDebugPanelState>()
             .init_resource::<components::DeveloperSettingsPanelState>()
@@ -41,8 +45,16 @@ impl Plugin for UiPlugin {
             )
             .add_systems(OnEnter(AppState::Loading), screens::loading::scene.spawn())
             .add_systems(
+                Update,
+                screens::loading::animate_loading_bar.run_if(in_state(AppState::Loading)),
+            )
+            .add_systems(
                 OnEnter(AppState::InGame),
-                (screens::gameplay::scene.spawn(), systems::sync_cursor),
+                (
+                    screens::gameplay::scene.spawn(),
+                    systems::sync_cursor,
+                    notifications::reset_notifications,
+                ),
             )
             .add_systems(
                 Update,
@@ -59,20 +71,18 @@ impl Plugin for UiPlugin {
             .add_systems(
                 Update,
                 (
-                    systems::panel_visibility_system,
+                    systems::overlay_visibility_projection,
                     systems::popup_visibility_system,
                     systems::fast_travel_menu_visibility_system,
-                    systems::fast_travel_button_visibility_system,
-                    systems::inventory_visibility_system,
-                    systems::game_menu_visibility_system,
-                    systems::pause_overlay_visibility_system,
-                    systems::settings_panel_visibility_system,
                     systems::developer_settings_projection,
                     systems::player_settings_projection,
                     systems::update_minimap,
                     systems::exploration_debug_panel_projection,
                     systems::exploration_setup_projection,
                     inventory::sync_inventory_view_model,
+                    shop::sync_shop_view_model,
+                    notifications::collect_notifications,
+                    notifications::notification_projection,
                 )
                     .chain()
                     .in_set(UiSet::Projection)

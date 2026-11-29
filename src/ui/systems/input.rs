@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::{
     gameplay::{
         exploration::{ExplorationTravelRequest, NearbyExplorationPortal, PortalAction},
+        pickups::{NearbyPickup, PickupRequest},
         zones::NearbyZone,
     },
     ui::{
@@ -16,6 +17,8 @@ pub fn handle_ui_input(
     mouse: Res<ButtonInput<MouseButton>>,
     nearby: Res<NearbyZone>,
     nearby_portal: Res<NearbyExplorationPortal>,
+    nearby_pickup: Res<NearbyPickup>,
+    mut pickup_request: ResMut<PickupRequest>,
     mut travel_request: ResMut<ExplorationTravelRequest>,
     mut setup: ResMut<ExplorationSetupViewModel>,
     mut ui: ResMut<UiStack>,
@@ -41,6 +44,8 @@ pub fn handle_ui_input(
                     travel_request.0 = Some(PortalAction::Return);
                 }
             }
+        } else if let Some(entity) = nearby_pickup.0 {
+            pickup_request.0 = Some(entity);
         } else if let Some(kind) = nearby.0 {
             ui.push(UiLayer::Panel(kind));
         }
@@ -67,7 +72,8 @@ pub fn handle_ui_input(
     }
 
     if let Some(active) = ui.active_panel()
-        && nearby.0 != Some(active) {
-            ui.remove(UiLayer::Panel(active));
-        }
+        && nearby.0 != Some(active)
+    {
+        ui.remove(UiLayer::Panel(active));
+    }
 }

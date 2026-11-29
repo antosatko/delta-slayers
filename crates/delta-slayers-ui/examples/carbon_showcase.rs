@@ -4,9 +4,9 @@ use bevy::{
     ui_widgets::Activate,
 };
 use delta_slayers_ui::{
-    CarbonButtonTone, CarbonIcon, CarbonPlugin, CarbonSelection, CarbonStatus, CarbonTab,
-    CarbonTheme, action_button, badge, item_tile_optional, page_header, panel, reference_term,
-    root, screen_tab, screen_tabs, section_header, stat_bar,
+    CARBON_ICON_ATLAS_PATH, CarbonButtonTone, CarbonIcon, CarbonPlugin, CarbonSelection,
+    CarbonStatus, CarbonTab, CarbonTheme, action_button, badge, item_tile_optional, page_header,
+    panel, reference_term, root, screen_tab, screen_tabs, section_header, stat_bar,
 };
 
 fn main() {
@@ -110,12 +110,14 @@ struct ShowcaseItem(ShowcaseItemKind);
 #[derive(Component, Default, Clone, Copy)]
 enum ShowcaseDetailField {
     #[default]
-    Icon,
     Title,
     Category,
     Description,
     Value,
 }
+
+#[derive(Component, Default, Clone, Copy)]
+struct ShowcaseDetailIcon;
 
 #[derive(Component, Default, Clone, Copy)]
 struct ShowcaseFeedback;
@@ -185,7 +187,6 @@ fn showcase_tab(label: &'static str, page: ShowcasePage, selected: bool) -> impl
 }
 
 fn items_page() -> impl Scene {
-    let initial_preview_icon = CarbonIcon::Flask.glyph();
     bsn! {
         Node {
             width: percent(100),
@@ -211,7 +212,7 @@ fn items_page() -> impl Scene {
             Children [
                 @panel(percent(100))
                 Children [
-                    @section_header(CarbonIcon::Inventory, "Carried items")
+                    @section_header("Carried items")
                     --
                     Node {
                         width: percent(100),
@@ -249,10 +250,9 @@ fn items_page() -> impl Scene {
                 --
                 @panel(percent(100))
                 Children [
-                    @section_header(CarbonIcon::Health, "Party condition")
+                    @section_header("Party condition")
                     --
                     @stat_bar(
-                        CarbonIcon::Health,
                         "Health",
                         "86 / 100",
                         0.86,
@@ -260,7 +260,6 @@ fn items_page() -> impl Scene {
                     )
                     --
                     @stat_bar(
-                        CarbonIcon::Stamina,
                         "Stamina",
                         "62 / 80",
                         0.775,
@@ -268,7 +267,6 @@ fn items_page() -> impl Scene {
                     )
                     --
                     @stat_bar(
-                        CarbonIcon::Shield,
                         "Armour",
                         "18%",
                         0.18,
@@ -287,7 +285,7 @@ fn items_page() -> impl Scene {
             Children [
                 @panel(percent(100))
                 Children [
-                    @section_header(CarbonIcon::Flask, "Selected item")
+                    @section_header("Selected item")
                     --
                     Node {
                         width: px(112),
@@ -300,10 +298,19 @@ fn items_page() -> impl Scene {
                     }
                     template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
                     Children [
-                        Text(initial_preview_icon)
-                        ShowcaseDetailField::Icon
-                        TextFont { font_size: px(36) }
-                        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                        Node {
+                            width: px(40),
+                            height: px(40),
+                        }
+                        ShowcaseDetailIcon
+                        template(|ctx| {
+                            let rect = CarbonIcon::Flask.atlas_rect();
+                            Ok(ImageNode::new(
+                                ctx.resource::<AssetServer>().load(CARBON_ICON_ATLAS_PATH),
+                            )
+                            .with_rect(rect)
+                            .with_color(ctx.resource::<CarbonTheme>().muted))
+                        })
                     ]
                     --
                     Text("CONSUMABLE")
@@ -345,7 +352,6 @@ fn items_page() -> impl Scene {
                     --
                     @action_button(
                         "Use item",
-                        CarbonIcon::Confirm,
                         CarbonButtonTone::Primary
                     )
                     on(|_activate: On<Activate>,
@@ -371,7 +377,7 @@ fn items_page() -> impl Scene {
                         }
                     })
                     --
-                    @action_button("Drop", CarbonIcon::Close, CarbonButtonTone::Ghost)
+                    @action_button("Drop", CarbonButtonTone::Ghost)
                     on(|_activate: On<Activate>,
                         items: Query<(&ShowcaseItem, &CarbonSelection)>,
                         mut feedback: Query<&mut Text, With<ShowcaseFeedback>>| {
@@ -398,7 +404,7 @@ fn items_page() -> impl Scene {
                 --
                 @panel(percent(100))
                 Children [
-                    @section_header(CarbonIcon::Book, "Reference")
+                    @section_header("Reference")
                     --
                     Node {
                         width: percent(100),
@@ -437,6 +443,9 @@ fn showcase_item(
         on(move |_activate: On<Activate>,
             mut items: Query<(&ShowcaseItem, &mut CarbonSelection)>,
             mut details: Query<(&ShowcaseDetailField, &mut Text), Without<ShowcaseFeedback>>,
+            mut detail_icons: Query<&mut ImageNode, With<ShowcaseDetailIcon>>,
+            asset_server: Res<AssetServer>,
+            theme: Res<CarbonTheme>,
             mut feedback: Query<&mut Text, With<ShowcaseFeedback>>| {
             for (tile, mut selection) in &mut items {
                 selection.selected = tile.0 == item;
@@ -444,12 +453,18 @@ fn showcase_item(
 
             for (field, mut text) in &mut details {
                 text.0 = match field {
-                    ShowcaseDetailField::Icon => item.icon().glyph(),
                     ShowcaseDetailField::Title => item.title(),
                     ShowcaseDetailField::Category => item.category(),
                     ShowcaseDetailField::Description => item.description(),
                     ShowcaseDetailField::Value => item.value(),
                 }.into();
+            }
+
+            let rect = item.icon().atlas_rect();
+            for mut icon in &mut detail_icons {
+                icon.image = asset_server.load(CARBON_ICON_ATLAS_PATH);
+                icon.rect = Some(rect);
+                icon.color = theme.muted;
             }
 
             for mut text in &mut feedback {
@@ -474,7 +489,7 @@ fn equipment_page() -> impl Scene {
         Children [
             @panel(percent(100))
             Children [
-                @section_header(CarbonIcon::Shield, "Equipped gear")
+                @section_header("Equipped gear")
                 --
                 Node {
                     width: percent(100),
@@ -494,10 +509,9 @@ fn equipment_page() -> impl Scene {
             --
             @panel(percent(100))
             Children [
-                @section_header(CarbonIcon::Health, "Character bonuses")
+                @section_header("Character bonuses")
                 --
                 @stat_bar(
-                    CarbonIcon::Shield,
                     "Damage reduction",
                     "18%",
                     0.18,
@@ -505,7 +519,6 @@ fn equipment_page() -> impl Scene {
                 )
                 --
                 @stat_bar(
-                    CarbonIcon::Health,
                     "Maximum health",
                     "+20",
                     0.2,
@@ -513,7 +526,6 @@ fn equipment_page() -> impl Scene {
                 )
                 --
                 @stat_bar(
-                    CarbonIcon::Stamina,
                     "Stamina recovery",
                     "+8%",
                     0.08,
@@ -539,7 +551,7 @@ fn materials_page() -> impl Scene {
         Children [
             @panel(percent(100))
             Children [
-                @section_header(CarbonIcon::Anvil, "Crafting materials")
+                @section_header("Crafting materials")
                 --
                 Node {
                     width: percent(100),
@@ -561,7 +573,7 @@ fn materials_page() -> impl Scene {
             --
             @panel(percent(100))
             Children [
-                @section_header(CarbonIcon::Book, "Storage notes")
+                @section_header("Storage notes")
                 --
                 Node {
                     width: percent(100),

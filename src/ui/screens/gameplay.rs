@@ -1,44 +1,47 @@
 use bevy::{
     app::Propagate,
     feathers::{
-        containers::{pane, pane_body, pane_header},
         controls::{
             FeathersCheckbox, FeathersNumberInput, HardLimit, NumberInputPrecision,
             NumberInputStep, NumberInputValue,
         },
         display::{label, label_dim},
-        theme::{SurfaceLevel, ThemeBackgroundColor, ThemeContext},
-        tokens,
+        theme::{SurfaceLevel, ThemeContext},
     },
     prelude::*,
     ui::{Checked, RelativeCursorPosition},
     ui_widgets::{Activate, ValueChange},
 };
 use delta_slayers_ui::{
-    CarbonButtonTone, CarbonIcon, CarbonTheme, action_button, eyebrow_text, gear_slot,
-    item_art_tile, key_hint, muted_text, page_header, page_title, panel, section_header,
+    CarbonButtonTone, CarbonIcon, CarbonTheme, WindowSize, WindowSpec, action_button, eyebrow_text,
+    gear_slot, item_art_tile, item_icon_card, key_hint, muted_text, panel, section_header,
+    tile_grid, window_actions, window_columns, window_section, window_summary,
 };
 
 use crate::{
     app::state::AppState,
     gameplay::{
         exploration::{ExplorationPortal, ExplorationTravelRequest, PortalAction},
+        inventory::{ItemKind, ResourceKind},
         zones::{FastTravelRequest, ZoneKind},
     },
     ui::{
         components::{
             DeveloperSettingsContentRoot, DeveloperSettingsPanelState, ExplorationDebugInfoText,
             ExplorationDebugPanelRoot, ExplorationDebugPanelState, ExplorationParameterControl,
-            ExplorationSetupRoot, ExplorationSetupTileCountText, ExplorationSetupViewModel,
-            FastTravelButton, FastTravelMenu, GameMenuModal, MinimapExplorationDot, MinimapZoneDot,
-            PanelRoot, PauseOverlay, PlayerSettingControl, PlayerSettingToggle,
-            PopupConfirmRequested, PopupRoot,
-            SettingsPanelRoot,
+            ExplorationSetupTileCountText, ExplorationSetupViewModel, FastTravelButton,
+            FastTravelMenu, MinimapExplorationDot, MinimapZoneDot, PlayerSettingControl,
+            PlayerSettingToggle, PopupConfirmRequested, PopupRoot,
         },
-        inventory::{CurrencyLabel, InventoryRoot},
+        inventory::{
+            InventoryCapacityText, InventoryResourceAmountText, InventoryStatusText, item_art_path,
+            resource_icon,
+        },
         stack::{UiLayer, UiStack},
     },
 };
+
+use super::window::game_window;
 
 /// All in-game UI is declared as BSN scenes. Gameplay setup must not spawn UI.
 pub(in crate::ui) fn scene() -> impl SceneList {
@@ -50,7 +53,7 @@ pub(in crate::ui) fn scene() -> impl SceneList {
         IsDefaultUiCamera
         DespawnOnExit::<AppState>(AppState::InGame)
         --
-        @shop_panel()
+        @super::shop::shop_panel()
         --
         @guild_panel()
         --
@@ -71,69 +74,47 @@ pub(in crate::ui) fn scene() -> impl SceneList {
         @game_menu_modal()
         --
         @pause_overlay()
+        --
+        @super::notifications::notifications()
     }
-}
-
-fn zone_panel(
-    kind: ZoneKind,
-    title: &'static str,
-    icon: CarbonIcon,
-    section: &'static str,
-    description: &'static str,
-) -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(16),
-            left: px(16),
-            right: px(16),
-            width: px(390),
-            max_width: percent(100),
-            min_width: px(0),
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(10)
-        PanelRoot(kind)
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            @panel(percent(100))
-            Children [
-                @page_title(title)
-                --
-                @section_header(icon, section)
-                --
-                @eyebrow_text("NOT AVAILABLE YET")
-                --
-                @muted_text(description, 13.0)
-                --
-                @key_hint("ESC", "Close this window")
-            ]
-        ]
-    }
-}
-
-fn shop_panel() -> impl Scene {
-    zone_panel(
-        ZoneKind::Shop,
-        "Shop",
-        CarbonIcon::Trade,
-        "Merchant stock",
-        "Trading is not connected yet. This panel will hold merchant offers and purchase details.",
-    )
 }
 
 fn guild_panel() -> impl Scene {
-    zone_panel(
-        ZoneKind::Guild,
-        "Guild",
-        CarbonIcon::Contracts,
-        "Guild board",
-        "Guild contracts and party services will be shown here when those systems are implemented.",
-    )
+    let spec = WindowSpec::new("Guild", WindowSize::Large)
+        .with_help(
+            "Guild board",
+            "Guild contracts and party services will be shown here when those systems are implemented.",
+        )
+        .closable(Some(("ESC", "Leave the guild")));
+    bsn! {
+        @game_window(10, UiLayer::Panel(ZoneKind::Guild), spec, bsn_list! {
+            @window_summary(bsn_list! {
+                @eyebrow_text("NOT AVAILABLE YET")
+                --
+                @muted_text("Guild contracts and party services will be shown here when those systems are implemented.", 13.0)
+            })
+            --
+            @window_columns(
+                bsn_list! {
+                    @panel(percent(100))
+                    Children [
+                        @section_header("Guild board")
+                        --
+                        @muted_text("No contracts are posted.", 12.0)
+                    ]
+                },
+                bsn_list! {
+                    @panel(percent(100))
+                    Children [
+                        @section_header("Party services")
+                        --
+                        @muted_text("Party services are not implemented yet.", 12.0)
+                    ]
+                }
+            )
+        })
+    }
 }
-
 fn interaction_prompt() -> impl Scene {
     bsn! {
         Node {
@@ -172,7 +153,7 @@ fn interaction_prompt() -> impl Scene {
                 Children [
                     @key_hint("E", "Interact")
                     --
-                    @action_button("Use", CarbonIcon::Confirm, CarbonButtonTone::Primary)
+                    @action_button("Use", CarbonButtonTone::Primary)
                     on(|_activate: On<Activate>, mut request: ResMut<PopupConfirmRequested>| {
                         request.0 = true;
                     })
@@ -200,21 +181,21 @@ fn fast_travel_menu() -> impl Scene {
         Children [
             @panel(percent(100))
             Children [
-                @section_header(CarbonIcon::Map, "Fast travel")
+                @section_header("Fast travel")
                 --
                 @muted_text("Travel to places you have already visited.", 11.0)
                 --
-                @fast_travel_button(ZoneKind::Shop, "Shop", CarbonIcon::Trade)
+                @fast_travel_button(ZoneKind::Shop, "Shop")
                 --
-                @fast_travel_button(ZoneKind::Guild, "Guild", CarbonIcon::Contracts)
+                @fast_travel_button(ZoneKind::Guild, "Guild")
             ]
         ]
     }
 }
 
-fn fast_travel_button(kind: ZoneKind, label: &'static str, icon: CarbonIcon) -> impl Scene {
+fn fast_travel_button(kind: ZoneKind, label: &'static str) -> impl Scene {
     bsn! {
-        @action_button(label, icon, CarbonButtonTone::Secondary)
+        @action_button(label, CarbonButtonTone::Secondary)
         FastTravelButton(kind)
         Visibility::Hidden
         on(move |_activate: On<Activate>, mut request: ResMut<FastTravelRequest>| {
@@ -242,14 +223,14 @@ fn exploration_debug_panel() -> impl Scene {
         Children [
             @panel(percent(100))
             Children [
-                @section_header(CarbonIcon::Map, "Exploration settings (DEV)")
+                @section_header("Exploration settings (DEV)")
                 --
                 Text("Generated map parameters")
                 ExplorationDebugInfoText
                 TextFont { font_size: px(12) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 --
-                @action_button("Hide details", CarbonIcon::Close, CarbonButtonTone::Secondary)
+                @action_button("Hide details", CarbonButtonTone::Secondary)
                 on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| {
                     state.visible = false;
                 })
@@ -265,192 +246,112 @@ fn exploration_setup_panel() -> impl Scene {
         .seed
         .map_or(0, |seed| seed.min(i64::MAX as u64) as i64);
 
+    let spec = WindowSpec::new("Explore the wilderness", WindowSize::Medium)
+        .closable(Some(("ESC", "Cancel")));
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            right: px(0),
-            bottom: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(18)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        BackgroundColor(Color::srgba(0.025, 0.035, 0.05, 0.82))
-        bevy::ui::GlobalZIndex(22)
-        ExplorationSetupRoot
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: px(680),
-                max_width: percent(96),
-                max_height: percent(94),
-                min_width: px(0),
-                min_height: px(0),
-            }
-            Children [
-                @pane()
-                Node {
-                    display: Display::Flex,
-                    width: percent(100),
-                    max_height: percent(100),
-                    min_width: px(0),
-                    min_height: px(0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Stretch,
-                    overflow: Overflow::clip(),
-                    border_radius: BorderRadius::all(px(8)),
-                }
-                ThemeBackgroundColor(tokens::PANE_BODY_BG)
-                Propagate::<ThemeContext>(ThemeContext(SurfaceLevel::Floating))
-                Children [
-                    @pane_header()
-                    Children [
-                        @label("Explore the wilderness")
-                        TextFont { font_size: px(18) }
-                    ]
-                    --
-                    Node {
-                        width: percent(100),
-                        flex_grow: 1.0,
-                        min_width: px(0),
-                        min_height: px(0),
-                        overflow: Overflow::scroll(),
-                    }
-                    Children [
-                        @pane_body()
-                        Children [
-                            @label_dim("Adjust the map before entering. Seed 0 is always random; Randomize seed picks a value you can reuse.")
-                            --
-                            @exploration_integer_control(
-                                "Seed",
-                                "0 = random; a positive value reproduces the same map",
-                                ExplorationParameterControl::Seed,
-                                default_seed,
-                                0,
-                                i64::MAX,
-                                1.0
-                            )
-                            --
-                            @exploration_integer_control(
-                                "Hex radius",
-                                "Tiles from the center to each edge (8–32)",
-                                ExplorationParameterControl::Radius,
-                                defaults.radius as i64,
-                                8,
-                                32,
-                                1.0
-                            )
-                            --
-                            @exploration_float_control(
-                                "Tile radius (m)",
-                                "Rendered tile radius; centers use regular hex spacing",
-                                ExplorationParameterControl::TileSize,
-                                defaults.tile_size,
-                                4.0,
-                                8.0,
-                                0.25,
-                                2
-                            )
-                            --
-                            @exploration_float_control(
-                                "Height multiplier",
-                                "Maximum terrain elevation scale",
-                                ExplorationParameterControl::HeightMultiplier,
-                                defaults.height_multiplier,
-                                0.0,
-                                5.0,
-                                0.1,
-                                2
-                            )
-                            --
-                            @exploration_float_control(
-                                "Maximum jump height (m)",
-                                "Largest elevation difference the player can jump between adjacent tiles",
-                                ExplorationParameterControl::MaxJumpHeight,
-                                defaults.max_jump_height,
-                                0.25,
-                                3.5,
-                                0.1,
-                                2
-                            )
-                            --
-                            @exploration_float_control(
-                                "Terrain frequency",
-                                "Scale of hills and elevation features",
-                                ExplorationParameterControl::TerrainFrequency,
-                                defaults.terrain_frequency,
-                                0.01,
-                                0.15,
-                                0.001,
-                                3
-                            )
-                            --
-                            @exploration_float_control(
-                                "Biome scale",
-                                "Scale of woodland, grassland, and dryland regions",
-                                ExplorationParameterControl::BiomeScale,
-                                defaults.biome_scale,
-                                0.006,
-                                0.12,
-                                0.001,
-                                3
-                            )
+        @game_window(22, UiLayer::ExplorationSetup, spec, bsn_list! {
+            @window_section(bsn_list! {
+                @label_dim("Adjust the map before entering. Seed 0 is always random; Randomize seed picks a value you can reuse.")
+                --
+                @exploration_integer_control(
+                    "Seed",
+                    "0 = random; a positive value reproduces the same map",
+                    ExplorationParameterControl::Seed,
+                    default_seed,
+                    0,
+                    i64::MAX,
+                    1.0
+                )
+                --
+                @exploration_integer_control(
+                    "Hex radius",
+                    "Tiles from the center to each edge (8–32)",
+                    ExplorationParameterControl::Radius,
+                    defaults.radius as i64,
+                    8,
+                    32,
+                    1.0
+                )
+                --
+                @label_dim("Tile radius: 6 m (fixed)")
+                --
+                @exploration_float_control(
+                    "Height multiplier",
+                    "Maximum terrain elevation scale",
+                    ExplorationParameterControl::HeightMultiplier,
+                    defaults.height_multiplier,
+                    0.0,
+                    5.0,
+                    0.1,
+                    2
+                )
+                --
+                @exploration_float_control(
+                    "Maximum jump height (m)",
+                    "Largest elevation difference the player can jump between adjacent tiles",
+                    ExplorationParameterControl::MaxJumpHeight,
+                    defaults.max_jump_height,
+                    0.25,
+                    3.5,
+                    0.1,
+                    2
+                )
+                --
+                @exploration_float_control(
+                    "Terrain frequency",
+                    "Scale of hills and elevation features",
+                    ExplorationParameterControl::TerrainFrequency,
+                    defaults.terrain_frequency,
+                    0.01,
+                    0.15,
+                    0.001,
+                    3
+                )
+                --
+                @exploration_float_control(
+                    "Biome scale",
+                    "Scale of woodland, grassland, and dryland regions",
+                    ExplorationParameterControl::BiomeScale,
+                    defaults.biome_scale,
+                    0.006,
+                    0.12,
+                    0.001,
+                    3
+                )
 
-                            --
-                            Text("Estimated map size")
-                            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-                            TextFont { font_size: px(13) }
-                            --
-                            Text("469 hexes")
-                            ExplorationSetupTileCountText
-                            TextFont { font_size: px(11) }
-                            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                        ]
-                    ]
-                    --
-                    Node {
-                        width: percent(100),
-                        padding: UiRect::axes(px(12), px(10)),
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        justify_content: JustifyContent::FlexEnd,
-                        align_items: AlignItems::Center,
-                        column_gap: px(8),
-                        row_gap: px(8),
-                    }
-                    Children [
-                        @action_button("Randomize seed", CarbonIcon::Compass, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut draft: ResMut<ExplorationSetupViewModel>| {
-                            draft.randomize_seed();
-                        })
-                        --
-                        @action_button("Reset", CarbonIcon::Back, CarbonButtonTone::Ghost)
-                        on(|_activate: On<Activate>, mut draft: ResMut<ExplorationSetupViewModel>| {
-                            draft.reset();
-                        })
-                        --
-                        @action_button("Cancel", CarbonIcon::Close, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                            ui.remove(UiLayer::ExplorationSetup);
-                        })
-                        --
-                        @action_button("Generate map", CarbonIcon::Confirm, CarbonButtonTone::Primary)
-                        on(|_activate: On<Activate>,
-                            draft: Res<ExplorationSetupViewModel>,
-                            mut request: ResMut<ExplorationTravelRequest>,
-                            mut ui: ResMut<UiStack>| {
-                            request.0 = Some(PortalAction::Enter(draft.config.sanitized()));
-                            ui.remove(UiLayer::ExplorationSetup);
-                        })
-                    ]
-                ]
-            ]
-        ]
+                --
+                Text("Estimated map size")
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+                TextFont { font_size: px(13) }
+                --
+                Text("469 hexes")
+                ExplorationSetupTileCountText
+                TextFont { font_size: px(11) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            })
+            Propagate::<ThemeContext>(ThemeContext(SurfaceLevel::Floating))
+            --
+            @window_actions(bsn_list! {
+                @action_button("Randomize seed", CarbonButtonTone::Secondary)
+                on(|_activate: On<Activate>, mut draft: ResMut<ExplorationSetupViewModel>| {
+                    draft.randomize_seed();
+                })
+                --
+                @action_button("Reset", CarbonButtonTone::Ghost)
+                on(|_activate: On<Activate>, mut draft: ResMut<ExplorationSetupViewModel>| {
+                    draft.reset();
+                })
+                --
+                @action_button("Generate map", CarbonButtonTone::Primary)
+                on(|_activate: On<Activate>,
+                    draft: Res<ExplorationSetupViewModel>,
+                    mut request: ResMut<ExplorationTravelRequest>,
+                    mut ui: ResMut<UiStack>| {
+                    request.0 = Some(PortalAction::Enter(draft.config.sanitized()));
+                    ui.remove(UiLayer::ExplorationSetup);
+                })
+            })
+        })
     }
 }
 
@@ -588,9 +489,6 @@ fn exploration_float_value_changed(
     };
 
     match control {
-        ExplorationParameterControl::TileSize => {
-            draft.config.tile_size = event.value.clamp(4.0, 8.0);
-        }
         ExplorationParameterControl::HeightMultiplier => {
             draft.config.height_multiplier = event.value.clamp(0.0, 5.0);
         }
@@ -765,10 +663,13 @@ fn minimap_zone_dot(kind: ZoneKind) -> impl Scene {
             position_type: PositionType::Absolute,
             left: px(0),
             top: px(0),
-            width: px(7),
-            height: px(7),
-            border_radius: BorderRadius::all(px(4)),
+            width: px(14),
+            height: px(14),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
         }
+        Text("•")
+        TextFont { font_size: px(14) }
         MinimapZoneDot(kind)
         Visibility::Hidden
         template(move |ctx| {
@@ -777,135 +678,48 @@ fn minimap_zone_dot(kind: ZoneKind) -> impl Scene {
                 ZoneKind::Shop => theme.accent,
                 ZoneKind::Guild => theme.warning,
             };
-            Ok(BackgroundColor(color))
+            Ok(TextColor(color))
         })
     }
 }
 
 fn inventory_scene() -> impl Scene {
+    let spec = WindowSpec::new("Inventory", WindowSize::Large)
+        .with_help(
+            "Carried inventory",
+            "Resources are stored in stacks. Items are individual pieces of loot. Both contribute to capacity.",
+        )
+        .closable(Some(("RMB", "Close inventory")));
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(12)
-        InventoryRoot
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: percent(100),
-                height: percent(100),
-                max_width: px(1160),
-                max_height: px(780),
-                min_width: px(0),
-                min_height: px(0),
-                overflow: Overflow::clip(),
-                padding: UiRect::all(px(14)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Stretch,
-                row_gap: px(14),
-                border_radius: BorderRadius::all(px(9)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel)))
-            Children [
-                @page_header(
-                    "Inventory",
-                    "Party inventory",
-                    "Review carried items, equipment, and party resources. Item tiles are visual inventory entries."
-                )
+        @game_window(12, UiLayer::Inventory, spec, bsn_list! {
+            @window_summary(bsn_list! {
+                Text("Capacity")
+                TextFont { font_size: px(13) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 --
-                Node {
-                    width: percent(100),
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: px(12),
-                    row_gap: px(8),
-                }
-                Children [
-                    @key_hint("RMB", "Close inventory")
-                    --
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        align_items: AlignItems::Center,
-                        column_gap: px(8),
-                    }
-                    Children [
-                        @action_button("Close", CarbonIcon::Close, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                            ui.remove(UiLayer::Inventory);
-                        })
-                    ]
-                ]
+                Text("Capacity: 0.00 / 100.00")
+                InventoryCapacityText
+                TextFont { font_size: px(20) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
-                Node {
-                    width: percent(100),
-                    flex_grow: 1.0,
-                    min_width: px(0),
-                    min_height: px(0),
-                    overflow: Overflow::scroll(),
-                    flex_direction: FlexDirection::Column,
-                }
-                Children [
-                    Node {
-                        width: percent(100),
-                        min_width: px(0),
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        align_content: AlignContent::Start,
-                        align_items: AlignItems::Stretch,
-                        column_gap: px(14),
-                        row_gap: px(14),
-                    }
-                    Children [
-                        Node {
-                            width: px(250),
-                            flex_basis: px(240),
-                            min_width: px(190),
-                            flex_shrink: 1.0,
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(12),
-                        }
-                        Children [
-                            @character_panel()
-                            --
-                            @resources_panel()
-                        ]
-                        --
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(420),
-                            min_width: px(190),
-                            flex_shrink: 1.0,
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(12),
-                        }
-                        Children [
-                            @inventory_items()
-                        ]
-                    ]
-                ]
-            ]
-        ]
+                Text("Within capacity")
+                InventoryStatusText
+                TextFont { font_size: px(12) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            })
+            --
+            @window_columns(
+                bsn_list! { @character_panel() },
+                bsn_list! { @resources_panel() -- @inventory_items() }
+            )
+        })
     }
 }
-
 fn character_panel() -> impl Scene {
     bsn! {
         @panel(percent(100))
         Children [
-            @section_header(CarbonIcon::Character, "Character")
+            @section_header("Character")
             --
             Node {
                 width: percent(100),
@@ -920,7 +734,9 @@ fn character_panel() -> impl Scene {
                 ))
             })
             --
-            @section_header(CarbonIcon::Shield, "Equipment")
+            @section_header("Equipment")
+            --
+            @muted_text("Equipment slots are visual placeholders until equipment rules are introduced.", 11.0)
             --
             Node {
                 width: percent(100),
@@ -952,25 +768,24 @@ fn character_panel() -> impl Scene {
 }
 
 fn resources_panel() -> impl Scene {
+    let tiles: Vec<_> = ResourceKind::ALL
+        .into_iter()
+        .map(|kind| {
+            item_icon_card(
+                resource_icon(kind),
+                kind.name(),
+                bsn! { Text("0") InventoryResourceAmountText(kind) },
+            )
+        })
+        .collect();
     bsn! {
         @panel(percent(100))
         Children [
-            @section_header(CarbonIcon::Coin, "Resources")
+            @section_header("Resources")
             --
-            Text("Gold: 0")
-            CurrencyLabel::Gold
-            TextFont { font_size: px(12) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            @tile_grid(tiles)
             --
-            Text("Wood: 0")
-            CurrencyLabel::Wood
-            TextFont { font_size: px(12) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            --
-            Text("Stone: 0")
-            CurrencyLabel::Stone
-            TextFont { font_size: px(12) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            @muted_text("Resources stack by type. Their quantities contribute to capacity.", 11.0)
         ]
     }
 }
@@ -979,97 +794,64 @@ fn inventory_items() -> impl Scene {
     bsn! {
         @panel(percent(100))
         Children [
-            @section_header(CarbonIcon::Inventory, "Carried items")
+            @section_header("Carried items")
             --
-            Node {
-                width: percent(100),
-                min_width: px(0),
-                min_height: px(112),
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                align_content: AlignContent::Start,
-                align_items: AlignItems::Start,
-                column_gap: px(8),
-                row_gap: px(8),
-            }
-            Children [
-                @item_art_tile("items/evil-pup.png", "Evil pup", None)
+            @tile_grid(bsn_list! {
+                @item_art_tile(item_art_path(ItemKind::EvilPup), "Evil pup", None)
                 --
-                @item_art_tile("items/maurice.webp", "Maurice", None)
+                @item_art_tile(item_art_path(ItemKind::Maurice), "Maurice", None)
                 --
-                @item_art_tile("items/salad.jpg", "Salad", None)
+                @item_art_tile(item_art_path(ItemKind::Salad), "Salad", None)
                 --
-                @item_art_tile("items/scooby.webp", "Scooby", None)
+                @item_art_tile(item_art_path(ItemKind::Scooby), "Scooby", None)
                 --
-                @item_art_tile("items/theo.jpg", "Theo", None)
-            ]
+                @item_art_tile(item_art_path(ItemKind::Theo), "Theo", None)
+            })
         ]
     }
 }
-
 fn player_settings_panel() -> impl Scene {
     let defaults = crate::gameplay::player::PlayerSettings::default();
+    let spec = WindowSpec::new("Settings", WindowSize::Medium).closable(Some(("ESC", "Back")));
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0), left: px(0), width: percent(100), height: percent(100),
-            padding: UiRect::all(px(18)), justify_content: JustifyContent::Center, align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(32)
-        SettingsPanelRoot
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node { width: px(620), max_width: percent(96), max_height: percent(94), min_width: px(0), overflow: Overflow::scroll() }
+        @game_window(32, UiLayer::Settings, spec, bsn_list! {
+            @action_button("Restore defaults", CarbonButtonTone::Ghost)
+            on(|_activate: On<Activate>, mut settings: ResMut<crate::gameplay::player::PlayerSettings>| { *settings = default(); })
+            --
+            @section_header("Camera")
+            --
+            @player_setting_control("Pan sensitivity", "Middle-mouse drag speed.", PlayerSettingControl::PanSensitivity, defaults.camera_pan_sensitivity, 0.0002, 0.01, 0.0001, 4)
+            --
+            @player_setting_control("Zoom sensitivity", "Scroll-wheel zoom per line.", PlayerSettingControl::ZoomSensitivity, defaults.camera_zoom_sensitivity, 0.1, 2.0, 0.05, 2)
+            --
+            @player_setting_control("Tilt scroll speed", "Camera tilt change per scroll line.", PlayerSettingControl::PitchSensitivity, defaults.camera_pitch_sensitivity, 0.002, 0.06, 0.002, 3)
+            --
+            @player_auto_lock_setting()
+            --
+            @section_header("Movement")
+            --
+            @player_setting_control("Walk speed", "Normal keyboard and click-to-move speed.", PlayerSettingControl::WalkSpeed, defaults.walk_speed, 1.0, 12.0, 0.25, 2)
+            --
+            @player_setting_control("Sprint speed", "Speed while holding Shift.", PlayerSettingControl::SprintSpeed, defaults.sprint_speed, 1.0, 20.0, 0.25, 2)
+            --
+            @action_button("Developer settings", CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut state: ResMut<DeveloperSettingsPanelState>| { state.expanded = !state.expanded; })
+            --
+            Node { width: percent(100), padding: UiRect::all(px(10)), flex_direction: FlexDirection::Column, row_gap: px(8) }
+            DeveloperSettingsContentRoot
+            Visibility::Hidden
             Children [
-                @panel(percent(100))
-                Children [
-                    @page_title("Settings")
-                    --
-                    @action_button("Restore defaults", CarbonIcon::Back, CarbonButtonTone::Ghost)
-                    on(|_activate: On<Activate>, mut settings: ResMut<crate::gameplay::player::PlayerSettings>| { *settings = default(); })
-                    --
-                    @section_header(CarbonIcon::Settings, "Camera")
-                    --
-                    @player_setting_control("Pan sensitivity", "Middle-mouse drag speed.", PlayerSettingControl::PanSensitivity, defaults.camera_pan_sensitivity, 0.0002, 0.01, 0.0001, 4)
-                    --
-                    @player_setting_control("Zoom sensitivity", "Scroll-wheel zoom per line.", PlayerSettingControl::ZoomSensitivity, defaults.camera_zoom_sensitivity, 0.1, 2.0, 0.05, 2)
-                    --
-                    @player_setting_control("Tilt scroll speed", "Camera tilt change per scroll line.", PlayerSettingControl::PitchSensitivity, defaults.camera_pitch_sensitivity, 0.002, 0.06, 0.002, 3)
-                    --
-                    @player_auto_lock_setting()
-                    --
-                    @section_header(CarbonIcon::Character, "Movement")
-                    --
-                    @player_setting_control("Walk speed", "Normal keyboard and click-to-move speed.", PlayerSettingControl::WalkSpeed, defaults.walk_speed, 1.0, 12.0, 0.25, 2)
-                    --
-                    @player_setting_control("Sprint speed", "Speed while holding Shift.", PlayerSettingControl::SprintSpeed, defaults.sprint_speed, 1.0, 20.0, 0.25, 2)
-                    --
-                    @action_button("Developer settings", CarbonIcon::Settings, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut state: ResMut<DeveloperSettingsPanelState>| { state.expanded = !state.expanded; })
-                    --
-                    Node { width: percent(100), padding: UiRect::all(px(10)), flex_direction: FlexDirection::Column, row_gap: px(8) }
-                    DeveloperSettingsContentRoot
-                    Visibility::Hidden
-                    Children [
-                        @eyebrow_text("DEVELOPER")
-                        --
-                        @muted_text("Experimental controls for debugging the current session.", 12.0)
-                        --
-                        @action_button("Toggle exploration debug panel", CarbonIcon::Map, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| { state.visible = !state.visible; })
-                        --
-                        @action_button("Reset free-camera offset", CarbonIcon::Back, CarbonButtonTone::Secondary)
-                        on(|_activate: On<Activate>, mut cameras: Query<&mut crate::gameplay::player::GameplayCamera>| { if let Ok(mut camera) = cameras.single_mut() { camera.pan_offset = Vec3::ZERO; } })
-                    ]
-                    --
-                    @action_button("Back", CarbonIcon::Back, CarbonButtonTone::Primary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.remove(UiLayer::Settings); })
-                ]
+                @eyebrow_text("DEVELOPER")
+                --
+                @muted_text("Experimental controls for debugging the current session.", 12.0)
+                --
+                @action_button("Toggle exploration debug panel", CarbonButtonTone::Secondary)
+                on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| { state.visible = !state.visible; })
+                --
+                @action_button("Reset free-camera offset", CarbonButtonTone::Secondary)
+                on(|_activate: On<Activate>, mut cameras: Query<&mut crate::gameplay::player::GameplayCamera>| { if let Ok(mut camera) = cameras.single_mut() { camera.pan_offset = Vec3::ZERO; } })
             ]
-        ]
+        })
     }
 }
 
@@ -1169,49 +951,20 @@ pub(in crate::ui) fn player_setting_value_changed(
     }
 }
 fn game_menu_modal() -> impl Scene {
+    let spec = WindowSpec::new("Game menu", WindowSize::Compact).closable(Some(("ESC", "Close")));
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(30)
-        GameMenuModal
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: px(360),
-                max_width: percent(92),
-                min_width: px(0),
-                max_height: percent(90),
-                overflow: Overflow::scroll(),
-            }
-            Children [
-                @panel(percent(100))
-                Children [
-                    @page_title("Game menu")
-                    --
-                    @muted_text("The current session is suspended while this menu is open.", 12.0)
-                    --
-                    @game_menu_action("Continue", CarbonIcon::Back, GameMenuAction::Continue, CarbonButtonTone::Primary)
-                    --
-                    @action_button("Settings", CarbonIcon::Settings, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Settings); })
-                    --
-                    @game_menu_action("Exit to main menu", CarbonIcon::Compass, GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
-                    --
-                    @game_menu_action("Exit to desktop", CarbonIcon::Close, GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
-                ]
-            ]
-        ]
+        @game_window(30, UiLayer::GameMenu, spec, bsn_list! {
+            @muted_text("The current session is suspended while this menu is open.", 12.0)
+            --
+            @game_menu_action("Continue", GameMenuAction::Continue, CarbonButtonTone::Primary)
+            --
+            @action_button("Settings", CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Settings); })
+            --
+            @game_menu_action("Exit to main menu", GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
+            --
+            @game_menu_action("Exit to desktop", GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
+        })
     }
 }
 
@@ -1224,12 +977,11 @@ enum GameMenuAction {
 
 fn game_menu_action(
     label: &'static str,
-    icon: CarbonIcon,
     action: GameMenuAction,
     tone: CarbonButtonTone,
 ) -> impl Scene {
     bsn! {
-        @action_button(label, icon, tone)
+        @action_button(label, tone)
         on(move |_activate: On<Activate>,
             mut ui: ResMut<UiStack>,
             mut next: ResMut<NextState<AppState>>,
@@ -1250,49 +1002,15 @@ fn game_menu_action(
 }
 
 fn pause_overlay() -> impl Scene {
+    let spec = WindowSpec::new("Paused", WindowSize::Compact).closable(Some(("P", "Resume")));
     bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(0),
-            left: px(0),
-            width: percent(100),
-            height: percent(100),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
-        bevy::ui::GlobalZIndex(25)
-        PauseOverlay
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
-        Children [
-            Node {
-                width: px(340),
-                max_width: percent(92),
-                min_width: px(0),
-                max_height: percent(90),
-                overflow: Overflow::scroll(),
-            }
-            Children [
-                @panel(percent(100))
-                Children [
-                    @page_title("Paused")
-                    --
-                    @muted_text("Press P to resume or use the actions below.", 12.0)
-                    --
-                    @action_button("Resume", CarbonIcon::Back, CarbonButtonTone::Primary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                        ui.remove(UiLayer::Pause);
-                    })
-                    --
-                    @action_button("Open game menu", CarbonIcon::Settings, CarbonButtonTone::Secondary)
-                    on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
-                        ui.push(UiLayer::GameMenu);
-                    })
-                ]
-            ]
-        ]
+        @game_window(25, UiLayer::Pause, spec, bsn_list! {
+            @muted_text("The game is paused. Close this window or press P to resume.", 12.0)
+            --
+            @action_button("Open game menu", CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
+                ui.push(UiLayer::GameMenu);
+            })
+        })
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use super::{generation::*, hex::*, terrain::*};
 use std::collections::HashMap;
 
 #[test]
@@ -50,42 +51,63 @@ fn portal_parameters_are_clamped_to_safe_ranges() {
     .sanitized();
 
     assert_eq!(config.radius, MAX_MAP_RADIUS);
-    assert_eq!(config.tile_size, 6.0);
+    assert!(config.tile_size.is_nan());
     assert_eq!(config.height_multiplier, 0.0);
     assert_eq!(config.terrain_frequency, 0.045);
     assert_eq!(config.biome_scale, 0.006);
-    assert_eq!(config.vegetation_density, 0.8);
+    assert_eq!(config.vegetation_density, 3.0);
     assert_eq!(config.max_jump_height, 3.5);
     assert_eq!(config.seed, Some(42));
 }
 
 #[test]
-fn tile_layout_uses_the_full_imported_model_radius() {
-    let config = ExplorationPortal::default();
+fn legacy_tile_size_does_not_change_runtime_terrain_geometry() {
+    let point = Vec2::new(14.0, -8.0);
+    let expected = terrain_surface_height(ExplorationPortal::default(), 1234, point);
 
-    assert_eq!(config.tile_size, 6.0);
-    assert_eq!(hex_layout_radius(config), 6.0);
+    for authored_tile_size in [f32::NAN, 2.0, 4.0, 8.0, 12.0] {
+        let config = ExplorationPortal {
+            tile_size: authored_tile_size,
+            ..default()
+        }
+        .sanitized();
 
-    let too_small = ExplorationPortal {
-        tile_size: 2.0,
-        ..config
+        assert_eq!(terrain_surface_height(config, 1234, point), expected);
     }
-    .sanitized();
-    let too_large = ExplorationPortal {
-        tile_size: 9.0,
-        ..config
-    }
-    .sanitized();
 
-    assert_eq!(too_small.tile_size, 4.0);
-    assert_eq!(too_large.tile_size, 8.0);
+    assert_eq!(TILE_RADIUS_METERS, 6.0);
+}
+
+#[test]
+fn legacy_exploration_fields_do_not_control_runtime_generation() {
+    let mut compact = ExplorationPortal::default();
+    compact.tile_size = 2.0;
+    compact.vegetation_density = 0.0;
+
+    let mut wide = ExplorationPortal::default();
+    wide.tile_size = 12.0;
+    wide.vegetation_density = 0.8;
+
+    let compact = compact.sanitized();
+    let wide = wide.sanitized();
+
+    assert_eq!(compact.tile_size, 2.0);
+    assert_eq!(wide.tile_size, 12.0);
+    assert_eq!(compact.vegetation_density, 0.0);
+    assert_eq!(wide.vegetation_density, 0.8);
+
+    let point = Vec2::new(14.0, -8.0);
+    assert_eq!(
+        terrain_surface_height(compact, 1234, point),
+        terrain_surface_height(wide, 1234, point)
+    );
 }
 
 #[test]
 fn terrain_height_uses_smoothstep_between_adjacent_tiles() {
     let config = ExplorationPortal::default();
-    let first = hex_center(0, 0, hex_layout_radius(config));
-    let second = hex_center(1, 0, hex_layout_radius(config));
+    let first = hex_center(0, 0, TILE_RADIUS_METERS);
+    let second = hex_center(1, 0, TILE_RADIUS_METERS);
     let first_height = terrain_height(config, 1234, first);
     let second_height = terrain_height(config, 1234, second);
     let midpoint = (first + second) * 0.5;

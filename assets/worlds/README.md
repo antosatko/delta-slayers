@@ -23,11 +23,40 @@ Add these components to Blender Objects (or Empties where appropriate):
 | --- | --- |
 | `delta_slayers::gameplay::zones::TriggerBox` | Oriented interaction / fast-travel volume. Choose `kind`; the object's transform defines its bounds. |
 | `delta_slayers::gameplay::exploration::ExplorationPortal` | Opens a seeded procedural hex wilderness. Its fields configure the generated map; the object's transform defines the interaction volume. |
-| `delta_slayers::gameplay::player::MovementBlocker` | Invisible oriented box that blocks player movement; the object's transform defines its bounds. |
+| `delta_slayers::gameplay::navmesh::NavMesh` | Marks a mesh object as walkable floor. The player and NPCs stay on it, follow its height, and route across it. Hidden at runtime. |
+| `delta_slayers::gameplay::pickups::Pickup` | Makes an object interactable; configure its inventory action, item, finite or infinite stock, and cooldown. |
 | `delta_slayers::gameplay::spawning::SpawnPoint` | Spawn location. Choose `kind`; for Player points, a higher `priority` wins. |
+| `delta_slayers::gameplay::environment::ObjectSpawner` | Makes a tile model eligible for generated objects. Set its capacity rank and spawn chance. |
+| `delta_slayers::gameplay::environment::SpawnableObject` | Marks a root object in a biome-specific or shared general objects collection as a spawnable prototype. Set its size rank and rarity. |
 | `delta_slayers::gameplay::billboard::Billboard` | Makes a flat object face the player camera horizontally. |
 | `delta_slayers::gameplay::billboard::SquashOnMove` | Adds subtle movement-driven squashing to an entity's visual scale. |
 | `delta_slayers::gameplay::occlusion::PlayerOccluder` | Makes an object's meshes translucent when the object blocks the camera's view of the player. |
+
+### Pickups
+
+Attach `Pickup` to the root Blender Object or Empty that represents the
+interactable object. Keep the component on the root so the complete model
+hierarchy is removed when a finite pickup runs out.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `action` | `AddToInventory` | Action performed on interaction. This is the only action currently available. |
+| `item` | `Gold` | Inventory stack to increase: `Gold`, `Wood`, or `Stone`. |
+| `quantity` | `1` | Remaining stock. Each successful interaction grants one item. |
+| `infinite` | `false` | Keeps the pickup available without consuming its finite quantity. |
+| `cooldown` | `0.5` | Minimum seconds between successful interactions. |
+
+Approach the object and press **E** or use the interaction prompt. For
+mesh pickups, interaction distance is measured from the closest point on the
+transformed mesh bounds, not the Blender object origin. Marker-only pickups
+fall back to their object origin. The horizontal range is 1.75 m and the
+vertical range is 2.25 m from the player's upper-body interaction point. A finite pickup is despawned after its final
+item is collected. An infinite pickup remains in the world and can be used
+again after its cooldown. A quantity of zero makes a finite pickup unavailable.
+
+The current inventory item choices map to the Gold, Wood, and Stone counters
+in the inventory's Resources panel. Inventory contents are currently session
+state and are not included in the save file.
 
 ### Trigger boxes
 
@@ -65,17 +94,17 @@ The portal exposes these settings:
 | --- | ---: | ---: | --- |
 | `seed` | empty | any `u64` | A fixed value reproduces the same terrain and biome layout. Empty chooses a new seed on each visit. |
 | `radius` | 12 | 8–32 | Hex radius; the map contains `1 + 3r(r + 1)` tiles. |
-| `tile_size` | 6.0 | 4–8 | Rendered hex-tile radius in meters. The supplied models have a 5 m source radius and are scaled to this value. |
+| `tile_size` | 6.0 | fixed 6.0 | Legacy serialized field; runtime always uses a 6 m rendered tile radius. The supplied models have a 5 m source radius and are scaled to 6 m. |
 | `height_multiplier` | 2.2 | 0–5 | Vertical scale of the terrain. Set to zero for flat terrain. |
 | `terrain_frequency` | 0.045 | 0.01–0.15 | Higher values create smaller, more frequent elevation features. |
 | `biome_scale` | 0.028 | 0.006–0.12 | Controls the size of biome regions. |
 | `max_jump_height` | 1.5 | 0.25–3.5 | Maximum height difference the player can jump between adjacent tiles. |
 
-The `tile_size` field now means rendered radius in meters (default 6, range
-4–8), rather than the previous 1–3 world-unit hex side length. Existing
-Blender-authored values below 4 are clamped to 4 at runtime; update them in the
-Skein component if a different radius is desired. Tile centers use the full
-rendered radius for regular hex spacing. The player and NPC ground height
+Tiles are hexagonal cylinders with a fixed rendered radius of 6 m. The
+legacy `tile_size` field remains in the reflected component so existing
+Blender exports still load, but its authored value is ignored. Tile models use
+a 5 m source radius and are scaled to 6 m; tile centers use that same 6 m
+radius for regular hex spacing. The player and NPC ground height
 uses smoothstep-weighted interpolation over the triangular grid between tile
 centers. Adjacent tiles can be crossed only when their height difference does
 not exceed `max_jump_height`; steeper edges receive movement blockers. A
@@ -94,37 +123,82 @@ set a seed explicitly; leave it empty when each visit should be different.
 In the setup dialog, **Randomize seed** chooses a fresh explicit seed while
 preserving the other settings; seed 0 continues to generate a new seed on each
 map entry. In debug builds, entering the map opens a dismissible on-screen
-readout of the actual seed and effective generation parameters. The generated map uses the supplied `assets/tiles/1.glb` and
-`assets/tiles/2.glb` models instead of constructing replacement hex meshes.
-Tile 1 is the base cylinder; tile 2 adds a raised feature with a Skein-authored
-`MovementBlocker`. Generation favours tile 2 in highlands and uses it
-occasionally elsewhere. Meshes are scaled from their 5 m source radius to the
-selected tile radius and arranged at regular hex spacing. Their full-depth
-sides remain visible between tiles with different base elevations. Grassland,
-woodland, dryland, and highland regions control tile tinting. Procedural
-vegetation is not generated. The map has a movement-blocked outer boundary
-and cliff-edge blockers where the jump limit is exceeded. This is a first
-exploration prototype: it does not yet persist discovered state or add
-resource gathering, ecology simulation, or NPC populations.
+readout of the actual seed and effective generation parameters. Biome tile variants and biome-specific spawnable objects are loaded from
+the named collection hierarchy described in [the environment asset workflow]
+(../enviroment/README.md). Each biome has one GLB containing two collections:
+`tiles` supplies the available tile model roots and `objects` supplies that
+biome's eligible spawnable objects. The loader splits those collection roots
+into separate reusable prototypes while preserving Skein components and
+nested mesh hierarchies. Tile models are scaled from a 5 m source radius to
+the fixed 6 m tile radius and arranged at regular hex spacing. Grassland,
+woodland, dryland, and highland regions control tile tinting.
 
-### Invisible movement walls
+The shared `objects` collection in `assets/enviroment/general.glb` supplies
+prototypes available in every biome. For example, mushrooms can be stored in
+woodland's object collection while a golden sword can live in the shared
+general collection. Tiles carrying `ObjectSpawner` choose from the current
+biome's object pool plus the general pool. The tile's S/M/L capacity is
+consumed by each generated object (S = 1, M = 2, L = 3); rarity affects
+weighted selection across both pools. Spawned objects do not receive pickup behavior automatically; attach
+`Pickup` to an eligible root object to make its generated instances
+interactable. The map has a movement-blocked outer boundary and cliff-edge
+blockers where the jump limit is exceeded. This is a first exploration
+prototype: it does not yet persist discovered state or add resource
+gathering, ecology simulation, or NPC populations.
 
-Add `MovementBlocker` to a Blender Empty. The Empty's world transform defines
-an invisible box with local bounds from -1 to 1 on each axis; use its location,
-rotation, and scale to place and size the wall. For example, make the Empty
-thin on X (or Z) and long along the wall. Rotate it around the vertical Y axis
-to align it with angled walls. Keep the wall upright; pitch and roll are not
-supported.
+### Navmesh: where characters can walk
 
-The player has a circular horizontal footprint with a radius of 0.32 world
-units and a height of 1.6 units. Extend the blocker vertically far enough to
-overlap that body. Walls only block horizontal movement; the player can slide
-along their edges. Both click-to-move and WASD / arrow movement respect them.
-Spawn points and fast-travel teleports intentionally bypass wall collision.
+Walkable areas are authored as a navigation mesh instead of individual wall
+boxes. Model the floor the player may walk on as a simple mesh, select it, and
+add `delta_slayers::gameplay::navmesh::NavMesh` in the Skein panel. The game
+hides the object at runtime; its geometry is only used for navigation.
 
-Use an Empty rather than a visible mesh, so the blocker is not rendered. For
-editing, Blender's Empty display shape and size can be adjusted independently
-of its transform scale.
+How the game uses it:
+
+- **Edges are walls.** The player and Godo cannot leave the navmesh and slide
+  along its edges. Leave holes where houses, trees, fences, or other props
+  stand; the gap's edges block movement around them. The player's footprint
+  radius is 0.32 m and the game keeps that clearance from edges itself, so
+  model the floor right up to the obstacle.
+- **Height follows the surface.** Characters stand on the mesh, so ramps,
+  stairs (model them as a ramp), and bridges lift them. Overlapping floors
+  (a bridge over a path) work; a character uses the floor nearest its current
+  height. Steps of up to 1 m between connected faces are walkable.
+- **Click-to-move finds a route.** Clicking anywhere routes around obstacles
+  over the mesh; clicks just off the mesh walk to the nearest floor point.
+  Clicks on a separate, unconnected piece are ignored. Godo routes to the
+  player the same way.
+
+Modelling tips:
+
+- Keep it low-poly: a few large faces route faster and more smoothly than a
+  dense grid. Triangles and quads are both fine; the exporter triangulates.
+- Faces must actually share vertices to be connected: merge by distance
+  (vertices closer than 1 cm are merged automatically) and avoid T-junctions,
+  where one face's vertex sits in the middle of another face's edge.
+- Faces steeper than about 60° are ignored, so walls accidentally left in the
+  mesh do no harm.
+- Several objects may carry `NavMesh`; they are merged into one navmesh, and
+  pieces whose edges share vertices are connected. Child meshes of a tagged
+  object are included.
+- Apply or keep scale and rotation as you like; the object's full world
+  transform is used.
+- Spawn points and fast-travel exits slightly off the navmesh are pulled onto
+  the nearest floor (within 4 m). Characters farther than 4 m from any
+  navmesh, such as on generated exploration maps, move freely.
+
+A world without any `NavMesh` object has no collision at all.
+
+#### Migrating from `MovementBlocker`
+
+`delta_slayers::gameplay::player::MovementBlocker` is no longer an authoring
+component; the game no longer registers it with Skein. Existing
+`MovementBlocker` components in `town-map.glb` (and in biome tile files) are
+ignored after this change. To migrate the town: fetch the Skein registry
+again, delete the old blocker Empties (or just their component), model a
+navmesh covering the walkable town ground with holes at the former walls, tag
+it with `NavMesh`, and re-export `town-map.glb`. Generated exploration maps
+still create their own cliff and perimeter walls internally.
 
 ### Spawn points
 

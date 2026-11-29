@@ -10,9 +10,11 @@ use bevy::{
 use crate::{
     gameplay::{
         exploration::{
-            ActiveExplorationMap, Biome, ExplorationTile, NearbyExplorationPortal, UnreachableTile,
-            hex_center, world_to_axial,
+            ActiveExplorationMap, Biome, ExplorationTile, NearbyExplorationPortal,
+            TILE_RADIUS_METERS, UnreachableTile, hex_center, world_to_axial,
         },
+        inventory::InventoryModel,
+        pickups::NearbyPickup,
         player::{Player, PlayerSettings},
         zones::{NearbyZone, TriggerBox, VisitedZones},
     },
@@ -20,76 +22,74 @@ use crate::{
         components::{
             DeveloperSettingsContentRoot, DeveloperSettingsPanelState, ExplorationDebugInfoText,
             ExplorationDebugPanelRoot, ExplorationDebugPanelState, ExplorationParameterControl,
-            ExplorationSetupRoot, ExplorationSetupTileCountText, ExplorationSetupViewModel,
-            FastTravelButton, FastTravelMenu, GameMenuModal, MinimapExplorationDot, MinimapZoneDot,
-            PanelRoot, PauseOverlay, PlayerSettingControl, PlayerSettingToggle, PopupRoot,
-            SettingsPanelRoot,
+            ExplorationSetupTileCountText, ExplorationSetupViewModel, FastTravelButton,
+            FastTravelMenu, MinimapExplorationDot, MinimapZoneDot, OverlayRoot,
+            PlayerSettingControl, PlayerSettingToggle, PopupRoot,
         },
-        inventory::InventoryRoot,
         stack::{UiLayer, UiStack},
     },
 };
 
-pub fn panel_visibility_system(ui: Res<UiStack>, mut panels: Query<(&PanelRoot, &mut Visibility)>) {
-    let active = ui.active_panel();
-    for (panel, mut visibility) in &mut panels {
-        *visibility = if active == Some(panel.0) {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
+/// Projection systems run every frame; writing only on change keeps Bevy from
+/// re-propagating visibility and re-running layout for unchanged UI.
+fn shown(visible: bool) -> Visibility {
+    if visible {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    }
+}
+
+/// Shows each window exactly while its layer is on the UiStack.
+pub fn overlay_visibility_projection(
+    ui: Res<UiStack>,
+    mut roots: Query<(&OverlayRoot, &mut Visibility)>,
+    added: Query<(), Added<OverlayRoot>>,
+) {
+    if !ui.is_changed() && added.is_empty() {
+        return;
+    }
+    for (root, mut visibility) in &mut roots {
+        visibility.set_if_neq(shown(ui.contains(root.0)));
     }
 }
 
 pub fn popup_visibility_system(
     nearby: Res<NearbyZone>,
     nearby_portal: Res<NearbyExplorationPortal>,
+    nearby_pickup: Res<NearbyPickup>,
     ui: Res<UiStack>,
     mut popups: Query<&mut Visibility, With<PopupRoot>>,
 ) {
-    let visible = (nearby.0.is_some() || nearby_portal.0.is_some())
-        && ui.active_panel().is_none()
-        && !ui.inventory_open()
-        && !ui.paused()
-        && !ui.game_menu_open()
-        && !ui.exploration_setup_open();
-
+    let visible = (nearby.0.is_some() || nearby_portal.0.is_some() || nearby_pickup.0.is_some())
+        && ui.is_empty();
     for mut visibility in &mut popups {
-        *visibility = if visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
+        visibility.set_if_neq(shown(visible));
     }
+}
+
+fn fast_travel_available(
+    ui: &UiStack,
+    active_map: &ActiveExplorationMap,
+    inventory: &InventoryModel,
+) -> bool {
+    ui.inventory_open() && active_map.0.is_none() && inventory.can_use_portal()
 }
 
 pub fn fast_travel_menu_visibility_system(
     ui: Res<UiStack>,
     active_map: Res<ActiveExplorationMap>,
-    mut menus: Query<&mut Visibility, With<FastTravelMenu>>,
-) {
-    for mut visibility in &mut menus {
-        *visibility = if ui.inventory_open() && active_map.0.is_none() {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
-}
-
-pub fn fast_travel_button_visibility_system(
-    ui: Res<UiStack>,
+    inventory: Res<InventoryModel>,
     visited: Res<VisitedZones>,
-    active_map: Res<ActiveExplorationMap>,
-    mut buttons: Query<(&FastTravelButton, &mut Visibility)>,
+    mut menus: Query<&mut Visibility, (With<FastTravelMenu>, Without<FastTravelButton>)>,
+    mut buttons: Query<(&FastTravelButton, &mut Visibility), Without<FastTravelMenu>>,
 ) {
+    let available = fast_travel_available(&ui, &active_map, &inventory);
+    for mut visibility in &mut menus {
+        visibility.set_if_neq(shown(available));
+    }
     for (button, mut visibility) in &mut buttons {
-        *visibility =
-            if ui.inventory_open() && active_map.0.is_none() && visited.0.contains(&button.0) {
-                Visibility::Visible
-            } else {
-                Visibility::Hidden
-            };
+        visibility.set_if_neq(shown(available && visited.0.contains(&button.0)));
     }
 }
 
@@ -114,7 +114,7 @@ pub fn exploration_debug_panel_projection(
                 map.seed,
                 config.radius,
                 tile_count,
-                config.tile_size,
+                TILE_RADIUS_METERS,
                 config.height_multiplier,
                 config.max_jump_height,
                 config.terrain_frequency,
@@ -127,56 +127,42 @@ pub fn exploration_debug_panel_projection(
         }
     }
 
-    if !is_active {
+    if !is_active && panel_state.visible {
         panel_state.visible = false;
     }
+    *was_active = is_active;
 
     for mut panel in &mut panels {
-        *panel = if panel_state.visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
+        panel.set_if_neq(shown(panel_state.visible));
     }
-
-    *was_active = is_active;
 }
 
-/// Projects the player-facing portal setup modal and synchronizes its Feathers inputs.
+/// Synchronizes the portal setup window's summary and Feathers inputs with
+/// its ViewModel. Its visibility comes from `overlay_visibility_projection`.
 pub fn exploration_setup_projection(
-    ui: Res<UiStack>,
     view_model: Res<ExplorationSetupViewModel>,
     mut commands: Commands,
-    mut roots: Query<&mut Visibility, With<ExplorationSetupRoot>>,
     controls: Query<
         (Entity, &ExplorationParameterControl, &NumberInputValue),
         With<FeathersNumberInput>,
     >,
     mut summaries: Query<&mut Text, With<ExplorationSetupTileCountText>>,
+    added: Query<(), Added<ExplorationSetupTileCountText>>,
 ) {
-    let visible = ui.exploration_setup_open();
-    for mut root in &mut roots {
-        *root = if visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
+    if !view_model.is_changed() && added.is_empty() {
+        return;
     }
 
     let config = view_model.config;
     let tile_count = 1 + 3 * config.radius * (config.radius + 1);
     let summary = format!(
         "{tile_count} hexes · approx. {:.0} world units across",
-        config.radius as f32 * config.tile_size * 3.0
+        config.radius as f32 * TILE_RADIUS_METERS * 3.0
     );
     for mut text in &mut summaries {
         if text.0 != summary {
             text.0.clone_from(&summary);
         }
-    }
-
-    if !view_model.is_changed() {
-        return;
     }
 
     for (entity, control, current) in &controls {
@@ -187,7 +173,6 @@ pub fn exploration_setup_projection(
                     .map_or(0, |seed| seed.min(i64::MAX as u64) as i64),
             ),
             ExplorationParameterControl::Radius => NumberInputValue::I64(config.radius as i64),
-            ExplorationParameterControl::TileSize => NumberInputValue::F32(config.tile_size),
             ExplorationParameterControl::HeightMultiplier => {
                 NumberInputValue::F32(config.height_multiplier)
             }
@@ -206,51 +191,11 @@ pub fn exploration_setup_projection(
     }
 }
 
-pub fn inventory_visibility_system(
-    ui: Res<UiStack>,
-    mut roots: Query<&mut Visibility, With<InventoryRoot>>,
-) {
-    for mut visibility in &mut roots {
-        *visibility = if ui.inventory_open() {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
-}
-
-pub fn game_menu_visibility_system(
-    ui: Res<UiStack>,
-    mut menus: Query<&mut Visibility, With<GameMenuModal>>,
-) {
-    for mut visibility in &mut menus {
-        *visibility = if ui.game_menu_open() {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
-}
-
-pub fn settings_panel_visibility_system(
-    ui: Res<UiStack>,
-    mut roots: Query<&mut Visibility, With<SettingsPanelRoot>>,
-) {
-    for mut visibility in &mut roots {
-        *visibility = if ui.contains(crate::ui::stack::UiLayer::Settings) {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
-}
-
-fn developer_settings_visible(
-    ui: &UiStack,
-    state: &mut DeveloperSettingsPanelState,
-) -> bool {
+fn developer_settings_visible(ui: &UiStack, state: &mut DeveloperSettingsPanelState) -> bool {
     if !ui.contains(UiLayer::Settings) {
-        state.expanded = false;
+        if state.expanded {
+            state.expanded = false;
+        }
         return false;
     }
     state.expanded
@@ -263,11 +208,7 @@ pub fn developer_settings_projection(
 ) {
     let visible = developer_settings_visible(&ui, &mut state);
     for mut visibility in &mut content {
-        *visibility = if visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
+        visibility.set_if_neq(shown(visible));
     }
 }
 
@@ -275,8 +216,12 @@ pub fn player_settings_projection(
     settings: Res<PlayerSettings>,
     controls: Query<(Entity, &PlayerSettingControl, &NumberInputValue), With<FeathersNumberInput>>,
     toggles: Query<(Entity, &PlayerSettingToggle, Has<Checked>), With<FeathersCheckbox>>,
+    added: Query<(), Added<PlayerSettingControl>>,
     mut commands: Commands,
 ) {
+    if !settings.is_changed() && added.is_empty() {
+        return;
+    }
     for (entity, control, current) in &controls {
         let value = match control {
             PlayerSettingControl::PanSensitivity => settings.camera_pan_sensitivity,
@@ -304,22 +249,25 @@ pub fn player_settings_projection(
         }
     }
 }
-pub fn pause_overlay_visibility_system(
-    ui: Res<UiStack>,
-    mut overlays: Query<&mut Visibility, With<PauseOverlay>>,
-) {
-    for mut visibility in &mut overlays {
-        *visibility = if ui.paused() {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
-}
 
 pub fn sync_cursor(mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
     cursor.visible = true;
     cursor.grab_mode = CursorGrabMode::None;
+}
+
+/// Exploration tiles by axial coordinate, rebuilt only when tiles are spawned
+/// or despawned instead of every frame.
+#[derive(Default)]
+pub struct MinimapTileIndex {
+    tiles: HashMap<(i32, i32), (Biome, bool)>,
+}
+
+fn set_node_position(node: &mut Mut<Node>, left: f32, top: f32) {
+    let (left, top) = (px(left), px(top));
+    if node.left != left || node.top != top {
+        node.left = left;
+        node.top = top;
+    }
 }
 
 pub fn update_minimap(
@@ -327,8 +275,17 @@ pub fn update_minimap(
     zones: Query<(&GlobalTransform, &TriggerBox)>,
     active_map: Res<ActiveExplorationMap>,
     exploration_tiles: Query<(&ExplorationTile, Has<UnreachableTile>)>,
+    changed_tiles: Query<(), Or<(Added<ExplorationTile>, Added<UnreachableTile>)>>,
+    mut removed_tiles: RemovedComponents<ExplorationTile>,
+    mut tile_index: Local<MinimapTileIndex>,
     mut town_dots: Query<
-        (&MinimapZoneDot, &mut Node, &mut Visibility),
+        (
+            &MinimapZoneDot,
+            &mut Node,
+            &mut Visibility,
+            &mut Text,
+            &mut TextColor,
+        ),
         Without<MinimapExplorationDot>,
     >,
     mut exploration_dots: Query<
@@ -341,42 +298,75 @@ pub fn update_minimap(
         Without<MinimapZoneDot>,
     >,
 ) {
+    if !changed_tiles.is_empty() || removed_tiles.read().count() > 0 {
+        tile_index.tiles = exploration_tiles
+            .iter()
+            .map(|(tile, unreachable)| ((tile.q, tile.r), (tile.biome, unreachable)))
+            .collect();
+    }
+
     let Ok(player_transform) = player.single() else {
+        for (_, _, mut visibility, _, _) in &mut town_dots {
+            visibility.set_if_neq(Visibility::Hidden);
+        }
         for (_, _, mut visibility, _) in &mut exploration_dots {
-            *visibility = Visibility::Hidden;
+            visibility.set_if_neq(Visibility::Hidden);
         }
         return;
     };
 
     let player_position = player_transform.translation;
+    let player_forward = *player_transform.forward();
     let map = active_map.0;
 
-    for (dot, mut node, mut visibility) in &mut town_dots {
-        if map.is_some() {
-            *visibility = Visibility::Hidden;
-            continue;
-        }
-
-        let Some((transform, _)) = zones.iter().find(|(_, zone)| zone.kind == dot.0) else {
-            *visibility = Visibility::Hidden;
+    for (dot, mut node, mut visibility, mut text, mut color) in &mut town_dots {
+        let zone = map
+            .is_none()
+            .then(|| zones.iter().find(|(_, zone)| zone.kind == dot.0))
+            .flatten();
+        let Some((transform, _)) = zone else {
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
 
         let relative = transform.translation() - player_position;
-        let (x, y) = minimap_position(relative, *player_transform.forward());
+        let distance = Vec2::new(relative.x, relative.z).length();
+        let (x, y) = minimap_position(relative, player_forward);
+        let marker_center = Vec2::new(x + 7.0, y + 7.0);
+        let direction = Vec2::new(
+            relative.dot(minimap_right(player_forward)),
+            -relative.dot(minimap_forward(player_forward)),
+        )
+        .normalize_or_zero();
 
-        if !(0.0..=114.0).contains(&x) || !(0.0..=114.0).contains(&y) {
-            *visibility = Visibility::Hidden;
+        let inside_minimap = marker_center.distance(Vec2::splat(60.0)) <= MINIMAP_POI_RADIUS;
+        let (position, glyph) = if inside_minimap {
+            (marker_center, "•")
         } else {
-            *visibility = Visibility::Visible;
-            node.left = px(x);
-            node.top = px(y);
+            (
+                Vec2::splat(60.0) + direction * MINIMAP_POI_RADIUS,
+                minimap_direction_glyph(relative, player_forward),
+            )
+        };
+
+        visibility.set_if_neq(Visibility::Visible);
+        set_node_position(
+            &mut node,
+            position.x - MINIMAP_POI_MARKER_HALF_SIZE,
+            position.y - MINIMAP_POI_MARKER_HALF_SIZE,
+        );
+        if text.0 != glyph {
+            text.0 = glyph.to_owned();
+        }
+        let next_color = color.0.with_alpha(poi_marker_opacity(distance));
+        if color.0 != next_color {
+            color.0 = next_color;
         }
     }
 
     let Some(map) = map else {
         for (_, _, mut visibility, _) in &mut exploration_dots {
-            *visibility = Visibility::Hidden;
+            visibility.set_if_neq(Visibility::Hidden);
         }
         return;
     };
@@ -384,42 +374,83 @@ pub fn update_minimap(
     let local_player = player_position - map.origin;
     let (center_q, center_r) = world_to_axial(
         Vec2::new(local_player.x, local_player.z),
-        map.config.tile_size,
+        TILE_RADIUS_METERS,
     );
-    let tile_index: HashMap<(i32, i32), (Biome, bool)> = exploration_tiles
-        .iter()
-        .map(|(tile, unreachable)| ((tile.q, tile.r), (tile.biome, unreachable)))
-        .collect();
 
     for (dot, mut node, mut visibility, mut background) in &mut exploration_dots {
         let coordinates = (center_q + dot.0, center_r + dot.1);
-        let Some((biome, unreachable)) = tile_index.get(&coordinates) else {
-            *visibility = Visibility::Hidden;
+        let Some((biome, unreachable)) = tile_index.tiles.get(&coordinates) else {
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
 
-        let center = hex_center(coordinates.0, coordinates.1, map.config.tile_size);
+        let center = hex_center(coordinates.0, coordinates.1, TILE_RADIUS_METERS);
         let relative = Vec3::new(center.x - local_player.x, 0.0, center.y - local_player.z);
-        let (x, y) = minimap_position_with_scale(relative, *player_transform.forward(), 1.55);
+        let (x, y) = minimap_position_with_scale(relative, player_forward, 1.55);
 
         let marker_center = Vec2::new(x + 3.0, y + 3.0);
         if !(0.0..=114.0).contains(&x)
             || !(0.0..=114.0).contains(&y)
             || marker_center.distance(Vec2::splat(60.0)) > 53.0
         {
-            *visibility = Visibility::Hidden;
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         }
 
-        *visibility = Visibility::Visible;
-        node.left = px(x);
-        node.top = px(y);
-        *background = BackgroundColor(if *unreachable {
+        visibility.set_if_neq(Visibility::Visible);
+        set_node_position(&mut node, x, y);
+        background.set_if_neq(BackgroundColor(if *unreachable {
             Color::srgb(0.82, 0.18, 0.16)
         } else {
             biome.minimap_color()
-        });
+        }));
     }
+}
+
+const MINIMAP_POI_RADIUS: f32 = 48.0;
+const MINIMAP_POI_MARKER_HALF_SIZE: f32 = 7.0;
+const POI_FULL_OPACITY_DISTANCE: f32 = 24.0;
+const POI_FADE_DISTANCE: f32 = 100.0;
+const POI_MIN_OPACITY: f32 = 0.18;
+
+fn poi_marker_opacity(distance: f32) -> f32 {
+    if distance <= POI_FULL_OPACITY_DISTANCE {
+        return 1.0;
+    }
+
+    let fade = ((distance - POI_FULL_OPACITY_DISTANCE)
+        / (POI_FADE_DISTANCE - POI_FULL_OPACITY_DISTANCE))
+        .clamp(0.0, 1.0);
+    1.0 - fade * (1.0 - POI_MIN_OPACITY)
+}
+
+fn minimap_forward(player_forward: Vec3) -> Vec3 {
+    let horizontal = Vec3::new(player_forward.x, 0.0, player_forward.z);
+    if horizontal.length_squared() < 1e-6 {
+        Vec3::NEG_Z
+    } else {
+        horizontal.normalize()
+    }
+}
+
+fn minimap_right(player_forward: Vec3) -> Vec3 {
+    minimap_forward(player_forward).cross(Vec3::Y).normalize()
+}
+
+/// Returns an eight-way arrow in minimap coordinates, where north is up.
+fn minimap_direction_glyph(relative: Vec3, player_forward: Vec3) -> &'static str {
+    const ARROWS: [&str; 8] = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"];
+
+    let forward = minimap_forward(player_forward);
+    let right = forward.cross(Vec3::Y).normalize();
+    let screen_direction = Vec2::new(relative.dot(right), -relative.dot(forward));
+    if screen_direction.length_squared() < 1e-6 {
+        return ARROWS[0];
+    }
+
+    let angle = screen_direction.x.atan2(-screen_direction.y);
+    let sector = (angle / std::f32::consts::FRAC_PI_4).round() as i32;
+    ARROWS[sector.rem_euclid(8) as usize]
 }
 
 /// Projects a world-space offset into a player-oriented minimap.
@@ -427,7 +458,8 @@ pub fn update_minimap(
 /// The player's horizontal forward direction always points toward the top
 /// edge of the map; the right vector defines its horizontal axis.
 fn minimap_position(relative: Vec3, player_forward: Vec3) -> (f32, f32) {
-    minimap_position_with_scale(relative, player_forward, 3.0)
+    let (x, y) = minimap_position_with_scale(relative, player_forward, 3.0);
+    (x - 4.0, y - 4.0)
 }
 
 fn minimap_position_with_scale(relative: Vec3, player_forward: Vec3, scale: f32) -> (f32, f32) {
@@ -472,8 +504,26 @@ mod minimap_tests {
         assert!(north_right.0 > 60.0);
         assert!(east_right.0 > 60.0);
     }
-}
 
+    #[test]
+    fn poi_arrow_points_toward_north_relative_to_player_heading() {
+        assert_eq!(minimap_direction_glyph(Vec3::NEG_Z, Vec3::NEG_Z), "↑");
+        assert_eq!(minimap_direction_glyph(Vec3::NEG_Z, Vec3::X), "←");
+    }
+
+    #[test]
+    fn poi_arrow_points_right_for_a_point_east_of_north_facing_player() {
+        assert_eq!(minimap_direction_glyph(Vec3::X, Vec3::NEG_Z), "→");
+    }
+
+    #[test]
+    fn poi_opacity_is_full_below_threshold_and_fades_with_distance() {
+        assert_eq!(poi_marker_opacity(POI_FULL_OPACITY_DISTANCE), 1.0);
+        assert!(poi_marker_opacity(60.0) < 1.0);
+        assert_eq!(poi_marker_opacity(POI_FADE_DISTANCE), POI_MIN_OPACITY);
+        assert_eq!(poi_marker_opacity(500.0), POI_MIN_OPACITY);
+    }
+}
 
 #[cfg(test)]
 mod developer_settings_tests {

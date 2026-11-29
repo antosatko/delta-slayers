@@ -5,13 +5,11 @@ pub(in crate::gameplay) const PLAYER_COLLIDER_HEIGHT: f32 = 1.6;
 pub(in crate::gameplay) const MAX_COLLISION_STEP: f32 = 0.1;
 pub(in crate::gameplay) const MAX_COLLISION_RESOLVE_PASSES: usize = 6;
 
-/// An invisible, Blender-authored box that blocks player movement.
-///
-/// Attach this to an Empty and use its world transform to size and orient the
-/// box. The collision volume uses local bounds of -1 to 1 on every axis.
-#[derive(Component, Reflect, Default)]
-#[reflect(Component, Default)]
-#[type_path = "delta_slayers::gameplay::player"]
+/// An invisible box that blocks movement. It is no longer a Blender authoring
+/// component (author walkable areas with `NavMesh` instead); exploration
+/// generation still spawns it for cliff edges and the map perimeter. Its world
+/// transform defines the box with local bounds of -1 to 1 on every axis.
+#[derive(Component, Default)]
 pub struct MovementBlocker;
 
 /// Advances in small increments so a fast frame or sprint cannot tunnel

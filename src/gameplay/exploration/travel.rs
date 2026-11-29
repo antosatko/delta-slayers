@@ -1,16 +1,18 @@
-use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldAsset};
+use bevy::prelude::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{
     app::state::AppState,
     gameplay::{
+        environment::EnvironmentAssets,
+        inventory::InventoryModel,
         npc::Npc,
         player::{self, PLAYER_VISUAL_HEIGHT, Player},
     },
 };
 
 use super::generation::{ExplorationMapRoot, spawn_map_geometry};
-use super::hex::{hex_center, hex_layout_radius};
+use super::hex::{TILE_RADIUS_METERS, hex_center};
 use super::terrain::terrain_surface_height;
 use super::{
     ActiveExplorationMap, ActiveMapData, ExplorationPortal, ExplorationReturnPortal,
@@ -25,7 +27,12 @@ pub(in crate::gameplay) fn detect_portal(
     portals: Query<(&GlobalTransform, &ExplorationPortal)>,
     return_portals: Query<&GlobalTransform, With<ExplorationReturnPortal>>,
     mut nearby: ResMut<NearbyExplorationPortal>,
+    inventory: Res<InventoryModel>,
 ) {
+    if !inventory.can_use_portal() {
+        nearby.0 = None;
+        return;
+    }
     let Ok(player) = player.single() else {
         nearby.0 = None;
         return;
@@ -54,7 +61,7 @@ fn contains_point(transform: &GlobalTransform, point: Vec3) -> bool {
 
 pub(in crate::gameplay) fn process_travel_request(
     mut commands: Commands,
-    asset_server: Res<AssetServer>,
+    environment: Res<EnvironmentAssets>,
     mut request: ResMut<ExplorationTravelRequest>,
     mut active: ResMut<ActiveExplorationMap>,
     mut session: ResMut<ExplorationSession>,
@@ -63,7 +70,18 @@ pub(in crate::gameplay) fn process_travel_request(
     mut npcs: Query<&mut Transform, (With<Npc>, Without<Player>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    inventory: Res<InventoryModel>,
 ) {
+    let Some(action) = request.0 else {
+        return;
+    };
+    if !inventory.can_use_portal() {
+        request.0 = None;
+        return;
+    }
+    if matches!(action, PortalAction::Enter(_)) && !environment.is_ready() {
+        return;
+    }
     let Some(action) = request.0.take() else {
         return;
     };
@@ -90,10 +108,6 @@ pub(in crate::gameplay) fn process_travel_request(
 
             let config = authored_config.sanitized();
             let seed = config.seed.unwrap_or_else(generate_seed);
-            let tile_assets: [Handle<WorldAsset>; 2] = [
-                asset_server.load(GltfAssetLabel::Scene(0).from_asset("tiles/1.glb")),
-                asset_server.load(GltfAssetLabel::Scene(0).from_asset("tiles/2.glb")),
-            ];
             let origin = Vec3::new(
                 original_transform.translation.x + MAP_WORLD_OFFSET,
                 0.0,
@@ -113,12 +127,12 @@ pub(in crate::gameplay) fn process_travel_request(
                 root,
                 config,
                 seed,
-                &tile_assets,
+                &environment,
                 &mut meshes,
                 &mut materials,
             );
 
-            let spawn_local = hex_center(0, 2, hex_layout_radius(config));
+            let spawn_local = hex_center(0, 2, TILE_RADIUS_METERS);
             let spawn_height = terrain_surface_height(config, seed, spawn_local);
             player_transform.translation =
                 origin + Vec3::new(spawn_local.x, spawn_height, spawn_local.y);
@@ -137,7 +151,7 @@ pub(in crate::gameplay) fn process_travel_request(
             movement_target.clear();
             info!(
                 "Entered exploration map (seed {seed}, radius {}, tile radius {:.2} m)",
-                config.radius, config.tile_size
+                config.radius, TILE_RADIUS_METERS
             );
         }
         PortalAction::Return => {

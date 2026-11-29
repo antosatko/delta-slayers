@@ -1,16 +1,17 @@
-use bevy::{
-    prelude::*,
-    world_serialization::{WorldAsset, WorldAssetRoot},
-};
+use bevy::{prelude::*, world_serialization::WorldAssetRoot};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::gameplay::environment::{EnvironmentAssets, ObjectSpawnPoint};
 use crate::gameplay::player::MovementBlocker;
 
-use super::hex::{HEX_CORNER_COUNT, HEX_NEIGHBORS, hex_center, hex_corner, hex_layout_radius};
+use super::hex::{HEX_CORNER_COUNT, HEX_NEIGHBORS, TILE_RADIUS_METERS, hex_center, hex_corner};
 use super::terrain::{biome_at, cell_random, terrain_height, terrain_surface_height};
 use super::{Biome, ExplorationPortal, ExplorationReturnPortal, ExplorationTile, UnreachableTile};
 
 const TILE_MODEL_SOURCE_RADIUS: f32 = 5.0;
+const TILE_VARIANT_SALT: u64 = 0xA24B_5F31_7C91_02D7;
+const OBJECT_SPAWN_SALT: u64 = 0x83D2_EA19_6C45_B70F;
+const SPAWN_POINT_SALT_STRIDE: u64 = 0x9E37_79B9_7F4A_7C15;
 
 #[derive(Clone, Copy)]
 pub(super) struct GeneratedTile {
@@ -27,7 +28,7 @@ pub(super) fn spawn_map_geometry(
     root: Entity,
     config: ExplorationPortal,
     seed: u64,
-    tile_assets: &[Handle<WorldAsset>; 2],
+    environment: &EnvironmentAssets,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
 ) {
@@ -38,7 +39,7 @@ pub(super) fn spawn_map_geometry(
         root,
         config,
         seed,
-        tile_assets,
+        environment,
         materials,
         &tiles,
         &reachable,
@@ -83,7 +84,7 @@ pub struct ExplorationTileTint(Handle<StandardMaterial>);
 pub struct ExplorationTileTintApplied;
 
 /// Applies biome materials to imported meshes, including nested GLB children.
-/// Instancing the complete world preserves Skein-authored components on tile 2.
+/// Marker-only Empty nodes are stripped during prototype extraction.
 pub fn apply_tile_materials(
     mut commands: Commands,
     tiles: Query<(Entity, &ExplorationTileTint, &Children), Without<ExplorationTileTintApplied>>,
@@ -118,13 +119,11 @@ pub fn apply_tile_materials(
 
 fn generate_tiles(config: ExplorationPortal, seed: u64) -> HashMap<(i32, i32), GeneratedTile> {
     let mut tiles = HashMap::new();
-    let layout_radius = hex_layout_radius(config);
-
     for q in -(config.radius as i32)..=config.radius as i32 {
         let min_r = (-(config.radius as i32)).max(-q - config.radius as i32);
         let max_r = (config.radius as i32).min(-q + config.radius as i32);
         for r in min_r..=max_r {
-            let center = hex_center(q, r, layout_radius);
+            let center = hex_center(q, r, TILE_RADIUS_METERS);
             tiles.insert(
                 (q, r),
                 GeneratedTile {
@@ -184,25 +183,26 @@ fn spawn_terrain_tiles(
     root: Entity,
     config: ExplorationPortal,
     seed: u64,
-    tile_assets: &[Handle<WorldAsset>; 2],
+    environment: &EnvironmentAssets,
     materials: &mut Assets<StandardMaterial>,
     tiles: &HashMap<(i32, i32), GeneratedTile>,
     reachable: &HashSet<(i32, i32)>,
 ) {
-    let model_scale = config.tile_size / TILE_MODEL_SOURCE_RADIUS;
+    let model_scale = TILE_RADIUS_METERS / TILE_MODEL_SOURCE_RADIUS;
     let base_surface_offset = 0.016_821_861 * model_scale;
+    let mut authored_spawn_points = 0;
+    let mut spawned_objects = 0;
 
     for (&(q, r), tile) in tiles {
-        let center = tile.center;
-        let variant_roll = cell_random(seed, q, r, 0xA24B_5F31_7C91_02D7);
-        let protected_area = center.length() < config.tile_size * 2.5 || (q == 0 && r == 2);
-        let feature_chance = if tile.biome == Biome::Highlands {
-            0.55
-        } else {
-            0.08
-        };
-        let use_feature_tile = !protected_area && variant_roll < feature_chance;
-        let tile_index = if use_feature_tile { 1 } else { 0 };
+        let variants = environment.tiles_for(tile.biome);
+        if variants.is_empty() {
+            continue;
+        }
+
+        let variant_roll = cell_random(seed, q, r, TILE_VARIANT_SALT);
+        let variant_index =
+            ((variant_roll * variants.len() as f32) as usize).min(variants.len() - 1);
+        let prototype = &variants[variant_index];
 
         let base_color = tile.biome.color();
         let shade = 0.92 + cell_random(seed, q, r, 0x51ED_270B_91A4_6C3D) * 0.14;
@@ -218,9 +218,13 @@ fn spawn_terrain_tiles(
         });
 
         let mut tile_entity = commands.spawn((
-            WorldAssetRoot(tile_assets[tile_index].clone()),
-            Transform::from_xyz(center.x, tile.height + base_surface_offset, center.y)
-                .with_scale(Vec3::splat(model_scale)),
+            WorldAssetRoot(prototype.handle.clone()),
+            Transform::from_xyz(
+                tile.center.x,
+                tile.height + base_surface_offset,
+                tile.center.y,
+            )
+            .with_scale(Vec3::splat(model_scale)),
             ExplorationTile {
                 q,
                 r,
@@ -233,7 +237,94 @@ fn spawn_terrain_tiles(
         if !reachable.contains(&(q, r)) {
             tile_entity.insert(UnreachableTile);
         }
+
+        if !prototype.spawn_points.is_empty() {
+            authored_spawn_points += prototype.spawn_points.len();
+            spawned_objects += spawn_objects_on_tile(
+                commands,
+                root,
+                config,
+                model_scale,
+                base_surface_offset,
+                seed,
+                (q, r),
+                tile,
+                &prototype.spawn_points,
+                environment,
+            );
+        }
     }
+
+    info!("Generated {spawned_objects} objects from {authored_spawn_points} authored spawn points");
+}
+
+/// Places at most one object at each Blender-authored spawn point.
+///
+/// Marker transforms define exact placement. The prototype's lowest mesh point
+/// is used only to align the visible geometry with the generated terrain.
+fn spawn_objects_on_tile(
+    commands: &mut Commands,
+    map_root: Entity,
+    config: ExplorationPortal,
+    model_scale: f32,
+    base_surface_offset: f32,
+    seed: u64,
+    coordinates: (i32, i32),
+    tile: &GeneratedTile,
+    spawn_points: &[ObjectSpawnPoint],
+    environment: &EnvironmentAssets,
+) -> usize {
+    let mut spawned_count = 0;
+
+    for (point_index, point) in spawn_points.iter().enumerate() {
+        let point_salt = OBJECT_SPAWN_SALT
+            .wrapping_add((point_index as u64).wrapping_mul(SPAWN_POINT_SALT_STRIDE));
+        let chance_roll = cell_random(
+            seed,
+            coordinates.0,
+            coordinates.1,
+            point_salt ^ 0xA076_1D64_78BD_642F,
+        );
+        if chance_roll >= point.spawner.effective_spawn_chance() {
+            continue;
+        }
+
+        let selection_roll = cell_random(
+            seed,
+            coordinates.0,
+            coordinates.1,
+            point_salt ^ 0xE703_7ED1_A0B4_28DB,
+        );
+        let Some(object) = environment.choose_spawnable(
+            tile.biome,
+            point.spawner.capacity.units(),
+            selection_roll,
+        ) else {
+            continue;
+        };
+
+        // Marker coordinates are relative to the tile model's root. The
+        // tile root is uniformly scaled when instanced into the map.
+        let local_position =
+            tile.center + Vec2::new(point.position.x, point.position.z) * model_scale;
+        let marker_surface_y = terrain_surface_height(config, seed, local_position)
+            + base_surface_offset
+            + point.position.y * model_scale;
+        let position = Vec3::new(
+            local_position.x,
+            marker_surface_y - object.mesh_bottom,
+            local_position.y,
+        );
+
+        commands.spawn((
+            WorldAssetRoot(object.handle.clone()),
+            Transform::from_translation(position).with_rotation(point.rotation),
+            ChildOf(map_root),
+        ));
+        spawned_count += 1;
+    }
+
+    spawned_count
 }
 
 fn spawn_boundary_walls(
@@ -267,8 +358,8 @@ fn spawn_boundary_walls(
                 continue;
             }
 
-            let a = hex_corner(tile.center, config.tile_size, side);
-            let b = hex_corner(tile.center, config.tile_size, (side + 1) % HEX_CORNER_COUNT);
+            let a = hex_corner(tile.center, TILE_RADIUS_METERS, side);
+            let b = hex_corner(tile.center, TILE_RADIUS_METERS, (side + 1) % HEX_CORNER_COUNT);
             let midpoint = (a + b) * 0.5;
             let edge = b - a;
             let yaw = edge.x.atan2(edge.y);
@@ -280,7 +371,7 @@ fn spawn_boundary_walls(
                     .with_scale(Vec3::new(
                         0.18,
                         config.height_multiplier + 2.0,
-                        config.tile_size * 0.62,
+                        TILE_RADIUS_METERS * 0.62,
                     )),
                 ChildOf(root),
             ));
