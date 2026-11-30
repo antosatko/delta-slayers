@@ -103,11 +103,10 @@ not receive collision automatically. Attach `Pickup` to a spawnable object's
 root when its generated instances should be interactable. The component and
 its configured inventory action are preserved on generated instances.
 
-To make an authored tile or object block movement, attach
-`delta_slayers::gameplay::player::MovementBlocker` to an Empty in that
-prototype's hierarchy. Its transform defines the box volume (local bounds
-from -1 to 1 on each axis). Authored blockers are preserved when the prototype
-is extracted and block both the player and NPC.
+Authored `MovementBlocker` components on tiles or objects are no longer read:
+`MovementBlocker` stopped being a Blender authoring component when navmeshes
+replaced it (see `assets/worlds/README.md`). Generated maps still create their
+own cliff-edge and perimeter walls.
 
 ## Export checklist
 

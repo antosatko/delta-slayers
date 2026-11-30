@@ -30,7 +30,10 @@ Within those areas:
 | `gameplay/player.rs` | Player model and tuning settings; stable façade for the player module API |
 | `gameplay/player/camera.rs` | Follow camera, pan/zoom input, pitch, and camera settings behavior |
 | `gameplay/player/movement.rs` | Cursor targeting, keyboard movement, and destination state |
-| `gameplay/player/collision.rs` | Shared player/NPC collision resolution and authored movement blockers |
+| `gameplay/player/collision.rs` | Shared player/NPC sub-stepped collision resolution and the internal `MovementBlocker` box used by generated maps |
+| `gameplay/navmesh.rs` | Blender `NavMesh` component, navmesh building, agent movement on the navmesh, and height settling |
+| `gameplay/navmesh/mesh.rs` | Navmesh geometry: welding, adjacency, boundary edges, spatial grid, point location, contacts, raycasts |
+| `gameplay/navmesh/path.rs` | A* over navmesh triangles and funnel string-pulling into corner waypoints |
 | `gameplay/player/destination.rs` | Movement-path and destination indicators |
 | `gameplay/player/visual.rs` | Player billboard transform synchronization |
 | `gameplay/spawning.rs` | Reflected spawn-point authoring types and initial player spawn selection |
@@ -42,6 +45,9 @@ Within those areas:
 | `gameplay/exploration/terrain.rs` | Biome/noise sampling and smooth terrain elevation synchronization |
 | `gameplay/exploration/hex.rs` | Axial coordinates, hex layout, and neighbor geometry |
 | `gameplay/inventory.rs` | Resource stacks, item instances, capacity accounting, inventory actions, and automatic-acquisition rules |
+| `gameplay/shop.rs` | Merchant catalog, session stock, buy/sell rules, and shop requests |
+| `gameplay/controls.rs` | Rebindable actions (`InputAction`), the `Keybinds` resource and its `keybinds.txt` file, and the `ActionInput` system parameter |
+| `gameplay/notifications.rs` | Typed `GameNotice` messages for outcomes the player should hear about, and capacity-change notices |
 | `gameplay/pickups.rs` | Blender-authored pickup configuration, proximity detection, cooldowns, and inventory actions |
 | `gameplay/world.rs` | In-game world setup and the world-ready transition |
 | `gameplay/npc.rs` | NPC movement that reuses the player collision resolver |
@@ -52,7 +58,17 @@ Within those areas:
 | `ui/stack.rs` | UI overlay navigation stack |
 | `ui/components.rs` | UI marker components and UI-only requests |
 | `ui/inventory.rs` | Inventory ViewModel, UI labels, and model-to-view projection |
-| `ui/screens/` | BSN scene definitions for loading, gameplay, main menu, player settings, and placeholder screens |
+| `ui/shop.rs` | Shop ViewModel, label markers, and shop projection |
+| `ui/notifications.rs` | Notice wording, the toast queue ViewModel, and toast-slot projection |
+| `crates/delta-slayers-ui/src/rich_text.rs` | Rich text lines with highlighted terms |
+| `crates/delta-slayers-ui/src/reference.rs` | The shared reference card (hover tips with nested entries), triggers, and tip markers |
+| `ui/keybinds.rs` | Keybinds menu state: binding capture, slot labels, status line, and key names shown in prompts |
+| `ui/screens/keybinds.rs` | The keybinds window (in game) and screen (from the main menu's Settings) |
+| `crates/delta-slayers-ui/src/navigation.rs` | Keyboard navigation: arrow keys between controls and focus that follows the topmost window |
+| `ui/glossary.rs` | Reference-card entries for game terms (resources, capacity, shop, pickups) |
+| `ui/screens/reference.rs` | Spawns the one shared reference card at startup |
+| `ui/screens/` | BSN scene definitions for loading, gameplay, main menu, player settings, shop, and placeholder screens |
+| `ui/screens/window.rs` | In-game wrappers around the Carbon overlay shells (InGame lifetime and UiStack close) |
 | `ui/systems/input.rs` | UI input and navigation actions |
 | `ui/systems/projection.rs` | Visibility, cursor, and minimap projection |
 | `ui/mod.rs` | UI plugin composition and system ordering |
@@ -86,11 +102,9 @@ Current authored components:
 - `TriggerBox`: interaction category and oriented box volume. The component
   belongs on a default Blender cube; its full world transform defines the
   bounds, with the default cube's local extents of -1 to 1 on each axis.
-- `MovementBlocker`: invisible oriented box that blocks the player's
-  horizontal movement. Attach it to a Blender Empty or mesh object; in either
-  case, the entity's transform defines a box with local extents of -1 to 1.
-  Mesh bounds are not queried. Blockers are upright and may rotate around the
-  vertical Y axis.
+- `NavMesh`: marks a mesh object as walkable floor. Every tagged mesh is
+  merged into `ActiveNavMesh` once loaded (after transform propagation) and
+  hidden. See "Navigation" below and `assets/worlds/README.md`.
 - `Pickup`: interactable object configured with an action, inventory item,
   finite stock or infinite availability, and a cooldown. Press E or use the
   interaction prompt while near the object. Each successful interaction adds
@@ -150,11 +164,10 @@ updates from the cursor until release. A highlighted ground ring and vertical
 beacon mark the endpoint. A new click replaces the destination, and holding
 Shift increases movement speed. WASD and arrow keys also move relative to the
 camera's horizontal heading; direct keyboard movement takes priority and clears
-the clicked destination. Both movement modes share a circular player footprint
-against Blender-authored `MovementBlocker` boxes. Movement advances in small
-steps to prevent tunnelling, and collision correction keeps the player against
-the wall while preserving tangential movement for wall sliding. Blockers affect
-continuous movement, not spawn placement or fast-travel teleports. Opening the inventory pauses player movement, NPC movement, portal detection, and automatic pickups while leaving inventory management and fast-travel requests available. Overcapacity also blocks movement and portal/fast-travel use; automatic pickups are rejected only when the resulting inventory would exceed capacity. Manual inventory actions are not capacity-gated and can be used to resolve overflow. Right-click opens
+the clicked destination. Both movement modes keep the player's circular
+footprint on the navmesh (see "Navigation"). Movement advances in small steps
+to prevent tunnelling, and collision correction keeps the player against the
+navmesh edge while preserving tangential movement for wall sliding. Opening the inventory pauses player movement, NPC movement, portal detection, and automatic pickups while leaving inventory management and fast-travel requests available. Overcapacity also blocks movement and portal/fast-travel use; automatic pickups are rejected only when the resulting inventory would exceed capacity. Manual inventory actions are not capacity-gated and can be used to resolve overflow. Right-click opens
 the inventory or dismisses the active overlay.
 Saved positions preserve their full world-space coordinates. Fast travel uses
 the selected trigger box's world-space X/Z position and offsets the exit along
@@ -167,9 +180,8 @@ The animation restores the authored scale when idle and does not change the
 entity's position or its gameplay state. The player image is
 rendered on a vertical, camera-facing 3D quad. Godo is spawned from
 `assets/npc/godo.png` as a billboard and continuously chases the player at a
-slower speed, stopping at a small personal-space distance. NPC movement calls
-the same collision resolver as player movement, so Blender-authored
-`MovementBlocker` volumes block both. The town remains the existing
+slower speed, stopping at a small personal-space distance. NPC movement uses
+the same navmesh routing and collision as player movement. The town remains the existing
 Blender-authored scene, while an `ExplorationPortal` can create a separate
 procedural hex map at runtime. The generated tile heights position imported biome tile variants from
 `assets/enviroment/biomes/{grassland,woodland,dryland,highlands}.glb`. Each
@@ -194,8 +206,9 @@ Reachability is flood-filled from the spawn tile, and tiles outside that
 connected area carry the gameplay-only `UnreachableTile` marker for future
 systems. The markers are also highlighted on the exploration minimap. Tiles
 are tinted by biome. Empty nodes used only for spawn metadata are removed,
-while authored `MovementBlocker` nodes and the Empty transform hierarchy
-containing them are retained.
+while Empty transform hierarchies are retained. Authored `MovementBlocker`
+components in biome files are no longer read since it stopped being a Skein
+component.
 
 The shared general object pool is loaded from
 `assets/enviroment/general.glb`'s `objects` collection. Its root prototypes
@@ -210,8 +223,7 @@ tile coordinates, and marker position. Marker-only Empty entities are
 removed from runtime prototypes, and collection/scene ancestors are detached
 so they cannot appear at every tile. The object's lowest mesh point is used
 only to align its visible geometry with the terrain. Generated objects do not
-receive movement blockers automatically; only Blender-authored
-`MovementBlocker` components block movement. Procedural vegetation is not
+receive movement blockers automatically. Procedural vegetation is not
 generated. A
 collision-blocked perimeter and return beacon complete this exploration pass;
 the beacon restores the town-side position captured on entry.
@@ -233,6 +245,38 @@ without an immediate GLB re-export.
 
 See `assets/worlds/README.md` for town-scene authoring and `assets/enviroment/README.md` for biome tile and object collections.
 
+
+## Navigation
+
+Walkable space is authored in Blender as a navmesh (`gameplay/navmesh`). When
+the world loads, `build_navmeshes` (PostUpdate, after transform propagation)
+extracts the world-space triangles of every `NavMesh` object, hides it, and
+builds one `NavMeshData`: vertices welded at 1 cm, faces steeper than 60°
+dropped, triangles linked across shared edges, unshared edges kept as
+boundary walls, and everything bucketed in a 2 m grid for queries.
+
+- **Collision.** `move_agent` drives the shared sub-stepped resolver with
+  navmesh contacts: an agent off the mesh is pushed back to the nearest floor,
+  and on it, boundary edges push its 0.32 m footprint away (only when moving
+  into them, so agents can always move away from a wall). Internal
+  `MovementBlocker` boxes, which only exploration generation spawns, are
+  checked as well.
+- **Height.** `settle_agents_on_navmesh` sets the player's and NPCs' height
+  from the surface each frame and pulls agents that start just off the mesh
+  (spawns, loads, fast travel) onto it. Stacked floors resolve to the surface
+  nearest the agent's height, within 1 m.
+- **Routing.** Clicks raycast onto the navmesh; `find_path` runs A* over
+  triangle centres and string-pulls the corridor (portals shrunk by the
+  agent radius) into corner waypoints. `MovementTarget.path` holds the
+  waypoints and the trajectory arrows follow them. Godo refreshes a route to
+  the player every 0.5 s.
+- **Scope.** Agents more than 4 m from every navmesh (such as on generated
+  exploration maps, placed far from the town) are not governed by it and use
+  exploration's own height and walls.
+
+`MovementBlocker` is no longer reflected or registered with Skein. Existing
+Blender files that use it must be migrated to a navmesh; see
+`assets/worlds/README.md`.
 
 ## Exploration maps
 
@@ -259,12 +303,180 @@ suspended. Debug builds also show a dismissible panel on map entry with the
 resolved seed and effective generation parameters. The town scene stays loaded
 while the generated map is placed in a distant world area. Its return beacon
 restores the town-side transform. The current save format stores town state
-only; using Backspace while exploring saves the return anchor so a subsequent
+only; using Save and quit (unbound by default; set it in Keybinds) while exploring saves the return anchor so a subsequent
 Quick Load starts back in town rather than at the generated map's world offset.
 
 The generator is a first exploration pass, not the final ecosystem system. It
 does not yet save map discovery, resource nodes, time progression, tribal
 relations, or NPC populations.
+
+## Shop
+
+Standing in the Shop `TriggerBox` and pressing E pushes
+`UiLayer::Panel(ZoneKind::Shop)`, which shows the shop window from
+`ui/screens/shop.rs`. Like the inventory, it uses the shared window shell:
+a summary strip (balance and capacity), then "Merchant stock" and "Your goods"
+panels side by side. In each, resources are compact one-line
+`resource_trade_cell`s (icon, name over price, button) in a two-column
+`resource_grid`, and items are artwork tiles with the button underneath.
+Merchant stock lists every buy offer. "Your goods" lists the resources the
+merchant buys and only the items the player actually carries, one tile per
+item instance: items never stack. Each tile's Sell button writes
+`ShopAction::SellItem(id)` for that exact instance. Gold is the currency. The
+fixed catalog in `gameplay/shop.rs` lists buy offers with finite stock and
+sell offers for Wood, Stone, and every item kind. Each button trades one unit
+by writing a `ShopAction` to `ShopRequest`; `apply_shop_request` performs it
+only while `NearbyZone` is the shop and announces the resulting `ShopResult`
+as a `GameNotice`, which appears as a toast. Purchases are manual inventory actions, so they may exceed
+capacity; `SellItem` removes the chosen instance and `Sell(index)` (used for
+resources) removes one unit, or the most recently acquired instance of an item. Stock is
+restored at the start of each gameplay session and is not saved. Prices are
+placeholder values. Zone windows (Shop and Guild) pause the simulation in the
+same way as the inventory.
+
+## Notifications
+
+Gameplay reports outcomes the player should know about by writing a
+`GameNotice` message (`gameplay/notifications.rs`). Notices are typed, not
+text: gameplay does not know how they are shown. Current notices cover shop
+results (including not enough gold, sold out, and nothing to sell), resource
+pickups (collected, too heavy, on cooldown), crossing the capacity limit in
+either direction, and refused fast travel.
+
+`ui/notifications.rs` words each notice, picks its `CarbonStatus`, and keeps
+up to three toasts newest-first for 3.5 s of real time; repeating the newest
+notice refreshes it with a repeat count instead of stacking a copy. The
+gameplay scene authors three fixed toast slots with Carbon's
+`notification_stack` and `notification_toast` in the bottom-right corner,
+stacked upward above the minimap; `notification_projection` fills their text,
+status, and Visibility. Hovering a toast holds it open (its countdown pauses)
+and clicking it dismisses it at once; toasts carry `RelativeCursorPosition`, so
+those clicks never reach gameplay. To report a new outcome, add a `GameNotice`
+variant, write it from the gameplay system, and add its wording in `describe`.
+Prefer a notice over adding a status label to a screen.
+
+## Equipment paper doll
+
+The inventory's Character panel shows the full-body portrait at its own
+aspect ratio (`PORTRAIT_SIZE`) with the equipment slots on top of it
+(`paper_doll`, `paper_doll_slot`), each centred on the body part it equips:
+Head, Neck, Shoulders (on the character's right shoulder), Torso, both arms,
+Legs, and Boots. The character faces the viewer, so its right arm is on the
+left of the screen. Slots are square and slightly transparent, with the same
+surface and corners as item tiles, so equipped item art will sit in them the
+way it does in the inventory grid. Slot centres live in `GEAR_SLOTS` in
+`ui/screens/gameplay.rs` and must be moved if the portrait art changes. Each
+slot has its own equipment icon (helmet, amulet, pauldrons, cuirass, left and
+right gauntlets, greaves, boots). Slots are still visual placeholders until
+equipment rules exist.
+
+## Controls and keybinds
+
+Input the player can rebind is read through `ActionInput` (in
+`gameplay/controls.rs`) by `InputAction`, never by naming a `KeyCode` or
+`MouseButton`. Each action has a primary and a secondary binding, a key or a
+mouse button: movement (WASD and arrows), sprint (Shift), interact (E),
+inventory (right mouse, I), pause (P), save and quit (unbound until the player binds it), and camera
+pan (middle mouse). Escape (game menu, close windows, cancel) and the left
+mouse button (interface and click-to-move) are fixed. An input drives one
+action only; binding it elsewhere moves it. `Keybinds` loads from
+`keybinds.txt` at startup and is written back whenever it changes; missing or
+unknown entries keep their defaults, so new actions arrive bound.
+
+On screens outside gameplay (Settings, Keybinds, Load, Credits), Escape or
+right-click goes back by requesting the window's Close, so each screen's own
+close handler decides where back leads (Keybinds returns to Settings, the
+others to the main menu). These inputs are fixed; an open reference card or a
+keybind capture takes them first.
+
+The keybinds menu is a window from the in-game Settings panel
+(`UiLayer::Keybinds`) and a screen from the main menu's Settings
+(`AppState::Keybinds`). Activating a slot captures the next key or mouse
+button: Delete clears the slot, Escape cancels, and a key taken from another
+action is reported in the status line. The capture listens only once every
+key and mouse button has been released after it started, ignores the left
+button (clicking another slot moves the capture), and only a left click or the
+keyboard starts one, so neither the starting click nor a bound mouse button
+can restart or end it. The capture consumes the input it takes so it does not
+also act in the game. Prompts that name a key, such as the
+interaction prompt, show the current binding (`ActionKeyText`).
+
+## Keyboard navigation
+
+Every Carbon window is a modal tab group. Tab and Shift+Tab cycle through its
+controls (Bevy's tab navigation), the arrow keys move to the nearest control
+in that direction, and Enter or Space activates the focused one, which shows a
+focus outline. Focus follows the topmost open window: opening a window focuses
+its first control (title-bar controls come last), and closing it moves focus
+to the next window or clears it, so Enter and Space never reach hidden
+buttons. Arrow keys only navigate while a button, checkbox, or "?" is focused,
+and only while a window is open, so they still move the player otherwise.
+Focusing a "?" opens its reference card at once. `CarbonNavigation::enabled`
+turns arrow navigation and automatic focus off, as the keybinds capture does.
+
+## Hover tips and the reference card
+
+The game has no explanatory captions under labels. Explanations live in one
+shared reference card ported from the UI design (`designs/ui`, "reference
+card"), spawned once at startup and used by every screen:
+
+- Any node with `CarbonReferenceTrigger` opens the card after a 600 ms hover
+  dwell. The card stays open while the pointer is on the trigger or the card
+  and closes 180 ms after it leaves both.
+- Highlighted terms in `rich_text` and `tip_marker`s (the small "?" beside a
+  label or section header) also pin the card when clicked. Tiles, resource
+  cells, and the window "?" are hover-only, so clicks keep their own action.
+- Entries nest. Links in the description and the Related list open the linked
+  entry in the same card and pin it; Back or Escape returns one level, and
+  Close, Escape at the first level, or a press outside closes the card. While
+  the card is open, the game's Escape and right-click handling leave those
+  inputs to it.
+- The card sits below its trigger, or above when only that fits, keeps that
+  side and its trigger-facing edge while navigating, and scrolls with the
+  mouse wheel when an entry is long. It closes when its trigger disappears.
+
+An entry (`CarbonReference`) has a title, category, icon, highlight colour,
+description paragraphs with links, a facts table, and related entries.
+Linked entries are `&'static`, so game terms are `static` items in
+`ui/glossary.rs` that link to each other (Gold, Wood, Stone, Capacity, Shop,
+Pickups, Resources). Simple explanations use `CarbonReference::tip`, and window
+help (`WindowSpec::with_help`) becomes a `guide` entry. Former captions are now
+tips: setting and exploration-parameter descriptions (`tipped_label`), the
+Resources, Fast travel, and Developer headings, and window intros for
+Settings, Exploration setup, Game menu, and Paused. Status text such as
+empty-list and overflow lines stays on screen.
+
+The mouse cursor shows what a press would do: pointer over buttons, toasts,
+and clickable terms; help over "?" markers; grab over window title bars
+(grabbing while dragging); a left-right resize cursor over number fields,
+which change by dragging, and a text cursor while one is edited (from Feathers);
+and the default arrow over plain text, passive tiles, and the world. Widgets
+declare this with Bevy's `EntityCursor`; see the UI crate's README.
+
+Game terms in running text are highlighted terms: `rich_text` fills a
+wrapping line of word slots from its `CarbonRichText` component (plain text
+mixed with `CarbonTerm`s), so projection systems write `CarbonRichText`
+instead of `Text` for lines that mention terms. A term is a coloured word, or
+just its tinted icon when it has one, and points at its glossary entry.
+`ui/inventory.rs::resource_term` makes Gold the coin icon in gold and Wood and
+Stone their coloured names. Shop prices and balance ("12 ⦿"), shop and pickup
+toasts, and resource cells use these terms. Gold amounts are always written as
+the number and the coin, never the word "gold".
+
+Resources and items look different everywhere: resources are stackable, so
+they are compact cells in a fixed-column `resource_grid` (tinted icon,
+coloured name, amount or price); items are individual pieces of loot shown as
+square artwork tiles. The inventory grid has four columns and the shop's
+half-width panels two; more resources add rows. Until more resources exist,
+the inventory also shows dimmed `PLACEHOLDER_RESOURCES` (Iron, Herbs, Crystal,
+Bone, Leather) from `ui/inventory.rs`. They are UI-only and never reach
+gameplay or saves; remove each when its real `ResourceKind` is added.
+
+Carried items are listed per instance in both the inventory and the shop, not
+grouped by kind. Because BSN authors the UI up front, each list has
+`OWNED_ITEM_SLOTS` (32) tile slots that `sync_owned_items` fills from
+`InventoryModel::items` (artwork, name, visibility); an empty line shows when
+nothing is carried and an overflow line counts items beyond the slots.
 
 ## Persistence
 
@@ -277,13 +489,32 @@ stores pitch. A valid save at world origin is still a
 save; absence or invalid content is represented separately from its position.
 Save read/write failures are logged rather than silently ignored.
 
+## Per-frame cost conventions
+
+Systems that run every frame must not mark unchanged data as changed, because
+Bevy then re-propagates visibility and transforms, re-runs UI layout, or
+re-uploads assets:
+
+- Write `Visibility`, colours, and other components with `set_if_neq` (or
+  compare first). Write `Node` fields and `Text` only when the value differs.
+- Gate projection systems on change: skip work unless their model resource
+  changed or new target entities were added (`Added<Marker>`). Timers that
+  tick every frame use `bypass_change_detection` and mark the resource
+  changed only when something visible changes.
+- Mutate `Assets` (such as occlusion materials) only while a value is actually
+  changing; `get_mut` alone marks the asset modified and re-uploads it.
+- Cache derived lookups (occluder mesh lists, the minimap's tile index) and
+  rebuild them only when their inputs are added, removed, or reparented.
+- Transform-writing visual systems (billboards, squash animation) skip writes
+  when the result is unchanged.
+
 ## MVVM in an ECS
 
 MVVM is a separation of responsibilities, not a framework layered on top of
 Bevy:
 
 - Model: gameplay/domain resources and components. Examples include
-  InventoryModel, VisitedZones, NearbyZone, and FastTravelRequest.
+  InventoryModel, ShopModel, VisitedZones, NearbyZone, and FastTravelRequest.
 - ViewModel: presentation-ready state derived from the model. InventoryViewModel holds display labels for capacity, overload status, and resource quantities. Add item summaries, equipment
   labels, or sorting state here when a real feature needs them.
 - View: BSN scene functions under ui/screens/. A view describes hierarchy,
@@ -324,7 +555,7 @@ Current layers:
 
 The gameplay cursor is always visible and ungrabbed. It is configured when
 entering InGame rather than rewritten every frame. Opening an overlay does not
-change cursor mode. Inventory is a pausing overlay: player and NPC movement,
+change cursor mode. Inventory and zone windows (Shop, Guild) are pausing overlays: player and NPC movement,
 portal detection, pickup detection, and gameplay simulation pause while it is
 open. Inventory actions and fast-travel requests remain available. Cursor-based
 movement targeting and camera pan/zoom remain blocked over the UI. Every interactive
@@ -370,6 +601,51 @@ is implemented. All five main-menu actions use
 the same neutral secondary-button style. Both start actions share the same
 Loading transition and communicate their intent through GameStartMode.
 
+## Windows
+
+Every menu, dialog, and application screen is a Carbon `window`
+(`crates/delta-slayers-ui/src/layout.rs`); new windows should be too, rather
+than hand-rolling a backdrop and frame. `window(z, spec, contents)` gives:
+
+- a dimmed full-screen backdrop with a pointer hit region (`overlay_backdrop`);
+- a frame sized by `WindowSize` (`Large` for inventory-style screens, `Medium`
+  for forms, `Compact` for short menus);
+- a title bar described by `WindowSpec`: the title, then at the top right the
+  optional "?" help and optional Close button (no shortcut labels);
+- dragging by the title bar (`CarbonDraggable` / `CarbonDragHandle`). The
+  position lasts while the entity exists, but every frame it is clamped so the
+  title bar stays fully on screen and at least 160 px of the window stays
+  visible sideways; a window moved off screen therefore snaps back into view
+  when it is reopened or the game window is resized;
+- a scrolling content column for `contents`.
+
+Close does not hide anything itself: it triggers `WindowCloseRequested` on the
+window root and the owner decides what closing means. `ui/screens/window.rs`
+provides the two owners used today:
+
+- `game_window(z, layer, spec, contents)` for in-game windows: tags the root
+  with `OverlayRoot(layer)` so `overlay_visibility_projection` shows it exactly
+  while `layer` is on the UiStack, despawns with `AppState::InGame`, and
+  removes `layer` from the UiStack on Close. Inventory, Shop, Guild, game menu,
+  pause, settings, and exploration setup use it; a new in-game window needs
+  no visibility system of its own.
+- `app_window(state, spec, contents)` for screens outside gameplay (main menu,
+  settings, Load Save, Credits): drawn on the page background, despawned with
+  `state`, and returning to the main menu on Close.
+
+Inside a window,
+`window_summary`, `window_columns` (sidebar and main), `window_split` (two equal
+columns), `window_single_column`, `window_section`, `window_actions`,
+`tile_grid`, and `tile_with_actions` provide the shared layouts. HUD elements
+that are not windows (minimap, interaction prompt, fast-travel list,
+exploration debug panel, toasts) keep their own positioned scenes.
+
+Icons follow the Carbon icon policy (see `crates/delta-slayers-ui/README.md`):
+buttons and section titles are text only, and icons appear only where they
+carry the information, as watermarks behind the text on resource tiles, icon
+item tiles, and gear slots. Items with artwork use `item_art_tile` or
+`item_art_card`; resources use `item_icon_card` with their `CarbonIcon`.
+
 ## Visual hierarchy and Feathers-based controls
 
 The interface should have a small number of deliberate attention anchors. Avoid giving every panel, control, label, and status the same visual weight. Use spacing and grouping before adding separators; reserve the strongest contrast and filled treatment for the current primary action or selected state. Keep secondary actions quieter, use semantic colours only where they communicate meaning, and avoid decorative borders around ordinary surfaces. Distinguish layered surfaces with restrained elevation and soft shadows rather than outlining every container. Use consistent styling for equivalent controls and keep related information close together. Hover references should be discoverable but should not compete with the main task until the user deliberately pauses over them. Use a hoverable help affordance only when the screen contains contextual information that is not already obvious from its visible content; otherwise use a plain page title. Explanatory copy and secondary status belong in the help card or page content. Put tabs for distinct views of the same screen directly beneath the title, and omit that row when no such views exist.
@@ -413,7 +689,7 @@ standard dark `UiTheme` once at startup.
 - Shared panel surfaces use Feathers theme tokens and `ThemeContext`, while
   the Carbon palette remains available for game-specific art tiles, status
   treatments, minimap marks, and delayed hover cards.
-- `CarbonIcon` renders from the shared HUD atlas at `assets/ui/icons/hud-icons.png`; `assets/ui/icons/hud-icons.svg` is its editable vector source.
+- `CarbonIcon` renders from the shared HUD atlas at `assets/ui/icons/hud-icons.png` (64 px cells); `assets/ui/icons/hud-icons.svg` is its editable vector source and `tools/build_icon_atlas.py` regenerates the PNG (requires the `resvg` CLI).
 - The exploration setup dialog uses `FeathersNumberInput` with hard limits,
   precision, and step sizes. Its values are synchronized with a UI ViewModel;
   only the Generate action sends a gameplay travel request.

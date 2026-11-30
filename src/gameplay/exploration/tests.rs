@@ -1,4 +1,5 @@
 use super::*;
+use super::{generation::*, hex::*, terrain::*};
 use std::collections::HashMap;
 
 #[test]

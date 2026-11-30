@@ -2,9 +2,11 @@ use bevy::prelude::*;
 
 use crate::{
     app::state::AppState,
+    gameplay::controls::{ActionInput, InputAction},
     gameplay::{
         exploration::{ActiveExplorationMap, ExplorationSession},
         inventory::InventoryModel,
+        notifications::{FastTravelBlock, GameNotice},
         persistence::save_game,
         player::{MovementTarget, Player},
         zones::{FastTravelRequest, TriggerBox, VisitedZones},
@@ -19,25 +21,38 @@ pub(super) fn fast_travel(
     zones: Query<(&GlobalTransform, &TriggerBox)>,
     active_map: Res<ActiveExplorationMap>,
     inventory: Res<InventoryModel>,
+    mut notices: MessageWriter<GameNotice>,
 ) {
     let Some(kind) = request.0.take() else {
         return;
     };
-    if active_map.0.is_some() || !inventory.can_use_portal() {
+    let blocked = if active_map.0.is_some() {
+        Some(FastTravelBlock::InExplorationMap)
+    } else if !inventory.can_use_portal() {
+        Some(FastTravelBlock::OverCapacity)
+    } else {
+        None
+    };
+    if let Some(reason) = blocked {
+        notices.write(GameNotice::FastTravelBlocked(reason));
         return;
     }
-    movement_target.clear();
 
     let destination = zones
         .iter()
         .find(|(_, zone)| zone.kind == kind)
         .map(|(transform, _)| transform.translation());
-
-    if let Some(destination) = destination
-        && let Ok(mut player_transform) = player.single_mut() {
-            let player_height = player_transform.translation.y;
-            player_transform.translation = fast_travel_spawn_position(destination, player_height);
-        }
+    let Some(destination) = destination else {
+        notices.write(GameNotice::FastTravelBlocked(
+            FastTravelBlock::UnknownDestination,
+        ));
+        return;
+    };
+    movement_target.clear();
+    if let Ok(mut player_transform) = player.single_mut() {
+        let player_height = player_transform.translation.y;
+        player_transform.translation = fast_travel_spawn_position(destination, player_height);
+    }
 }
 
 fn fast_travel_spawn_position(destination: Vec3, player_height: f32) -> Vec3 {
@@ -80,7 +95,7 @@ mod tests {
 }
 
 pub(super) fn return_to_menu(
-    keys: Res<ButtonInput<KeyCode>>,
+    input: ActionInput,
     mut next_state: ResMut<NextState<AppState>>,
     mut ui_state: ResMut<UiStack>,
     player_query: Query<(&Transform, &Player)>,
@@ -88,7 +103,7 @@ pub(super) fn return_to_menu(
     exploration: Res<ExplorationSession>,
     inventory: Res<InventoryModel>,
 ) {
-    if !keys.just_pressed(KeyCode::Backspace) {
+    if !input.just_pressed(InputAction::SaveAndQuit) {
         return;
     }
 
@@ -107,8 +122,9 @@ pub(super) fn return_to_menu(
                 .map(|(transform, player)| (transform.translation, player.yaw, player.pitch))
         });
     if let Some((position, yaw, pitch)) = save_state
-        && let Err(error) = save_game(position, yaw, pitch, &visited.0, &inventory) {
-            warn!("Could not save the current game: {error}");
-        }
+        && let Err(error) = save_game(position, yaw, pitch, &visited.0, &inventory)
+    {
+        warn!("Could not save the current game: {error}");
+    }
     next_state.set(AppState::MainMenu);
 }

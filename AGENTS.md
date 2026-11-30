@@ -49,6 +49,13 @@ Read DESIGN.md before making architectural changes.
 - UI requests gameplay actions through request resources such as
   FastTravelRequest; gameplay systems carry them out.
 - Preserve explicit system ordering using UiSet::Input and UiSet::Projection when introducing UI-related systems.
+- Read player input through `ActionInput` and `InputAction` (gameplay/controls.rs)
+  so it can be rebound in the keybinds menu. Do not test a `KeyCode` or
+  `MouseButton` directly for anything the player triggers, except Escape and
+  the left mouse button, which are fixed. Add new actions to `InputAction`
+  with defaults that do not clash with existing bindings.
+- New interactive UI must be reachable by keyboard: give focusable widgets a
+  `TabIndex` and a `FocusIndicator`, and put them inside a Carbon `window`.
 
 ## Code quality
 
@@ -57,6 +64,15 @@ Read DESIGN.md before making architectural changes.
 - Do not swallow new errors with unwrap() unless the invariant is explicit
   and local.
 - Do not add dependencies without a concrete requirement.
+- Use workspace-wide libraries whenever possible: declare shared crates once
+  under `[workspace.dependencies]` and reference them with
+  `{ workspace = true }`, never a separate version or feature set. Builds then
+  share compiled artifacts in `target/`. This includes throwaway demos for
+  checking a feature (for example a temporary example under
+  `crates/delta-slayers-ui/examples/` that renders a widget and saves a
+  screenshot): build them inside this workspace against the workspace Bevy so
+  they reuse the existing build instead of compiling a fresh dependency tree.
+  Delete such demos when done.
 - Keep comments factual and useful.
 - Update DESIGN.md when architecture or conventions change.
 
@@ -70,3 +86,10 @@ Run:
 
 Report commands that could not be run and distinguish verified results from
 reasoned expectations.
+
+After implementing a feature the user can see or play, start the game
+(`cargo run`, in the background so the session stays responsive) once the
+checks above pass, and tell the user it is running and what to try, so they
+can test the feature themselves. Say how to reach it, for example which key
+opens the screen or where in the town to walk. Do not report a feature as
+working in-game based only on tests or screenshot demos.

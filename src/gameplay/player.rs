@@ -18,14 +18,10 @@ pub(super) use camera::{
 };
 pub use collision::MovementBlocker;
 pub(super) use collision::{
-    PLAYER_COLLIDER_RADIUS, move_with_collisions, movement_collision_contact,
+    MovementContact, PLAYER_COLLIDER_RADIUS, move_with_collisions, movement_collision_contact,
 };
-pub(super) use destination::{
-    TrajectoryGizmoConfigGroup, draw_move_trajectory,
-};
-pub(super) use movement::{
-    MovementTarget, move_player_to_target, set_move_target_from_cursor,
-};
+pub(super) use destination::{TrajectoryGizmoConfigGroup, draw_move_trajectory};
+pub(super) use movement::{MovementTarget, move_player_to_target, set_move_target_from_cursor};
 pub(super) use visual::{PLAYER_VISUAL_HEIGHT, PlayerVisual, sync_player_visual};
 
 pub const INTERACTION_HEIGHT: f32 = 1.7;

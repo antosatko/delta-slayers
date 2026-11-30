@@ -72,7 +72,15 @@ pub fn animate_moving_sprites(
         let blend = 1.0 - (-SQUASH_SMOOTHING * delta_secs).exp();
         state.intensity += (target_intensity - state.intensity) * blend;
 
-        transform.scale = squash_scale(base_scale, state.phase, state.intensity);
+        if !moving && state.intensity < 1e-4 {
+            state.intensity = 0.0;
+        }
+        let scale = squash_scale(base_scale, state.phase, state.intensity);
+        // Idle sprites keep their scale untouched so they cause no transform
+        // propagation.
+        if transform.scale != scale {
+            transform.scale = scale;
+        }
     }
 }
 
@@ -110,7 +118,9 @@ pub fn billboard_system(
         let Some(rotation) = billboard_facing_rotation(to_camera) else {
             continue;
         };
-        transform.rotation = rotation;
+        if !transform.rotation.abs_diff_eq(rotation, 1e-6) {
+            transform.rotation = rotation;
+        }
     }
 }
 

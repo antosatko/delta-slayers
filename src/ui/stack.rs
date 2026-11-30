@@ -3,14 +3,16 @@ use bevy::prelude::*;
 use crate::gameplay::zones::ZoneKind;
 
 /// Overlay navigation is the single source of truth for in-game UI state.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum UiLayer {
+    #[default]
     Pause,
     Panel(ZoneKind),
     Inventory,
     ExplorationSetup,
     GameMenu,
     Settings,
+    Keybinds,
 }
 
 #[derive(Resource, Debug, Default)]

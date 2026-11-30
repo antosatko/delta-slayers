@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use std::{collections::HashSet, io};
 
 use crate::gameplay::{
-    inventory::{ItemInstance, InventoryModel, ItemKind, ResourceKind, DEFAULT_MAX_CAPACITY},
+    inventory::{DEFAULT_MAX_CAPACITY, InventoryModel, ItemInstance, ItemKind, ResourceKind},
     player::{self, CAMERA_DEFAULT_PITCH, CAMERA_MAX_PITCH, CAMERA_MIN_PITCH},
     zones::ZoneKind,
 };
@@ -85,10 +85,18 @@ fn serialize_save(save: &SaveData) -> String {
 
     let resources = ResourceKind::ALL
         .into_iter()
-        .map(|kind| format!("{} {}", kind.save_key(), save.inventory.resource_amount(kind)))
+        .map(|kind| {
+            format!(
+                "{} {}",
+                kind.save_key(),
+                save.inventory.resource_amount(kind)
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n");
-    let items = save.inventory.items()
+    let items = save
+        .inventory
+        .items()
         .iter()
         .map(|item| format!("{}:{}", item.id, item.kind.save_key()))
         .collect::<Vec<_>>()

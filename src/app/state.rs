@@ -6,6 +6,8 @@ pub enum AppState {
     MainMenu,
     Load,
     Settings,
+    /// Keybinds menu reached from the main menu's Settings.
+    Keybinds,
     Credits,
     Loading,
     InGame,

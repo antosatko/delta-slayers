@@ -25,6 +25,7 @@ Current features:
 - Moving sprites with subtle squash-and-stretch animation
 - 2D billboard entities that face the camera
 - Oriented Blender-authored trigger boxes for Shop and Guild interactions
+- Shop panel for buying and selling resources and items with Gold
 - Seeded procedural hex exploration maps with biome regions, terrain height, and a return portal
 - Inventory overlay with equipment, item artwork, resources, and fast-travel choices
 - Player-oriented minimap
@@ -83,16 +84,24 @@ frequent breaking changes. **Project abandonment is very likely.**
 
 ## Controls
 
+Defaults; everything except `Esc` and left click can be rebound in
+Settings → Keybinds (saved to `keybinds.txt`).
+
 - `W` `A` `S` `D` or arrow keys — move relative to the camera
 - Left click — set a movement destination
 - Hold left click — continuously retarget after a short delay
 - `Shift` — sprint
 - Mouse wheel — adjust camera distance and pitch
-- Right click — open inventory or close the topmost overlay
+- Hold middle mouse and drag — pan the camera
+- Right click or `I` — open inventory or close the topmost overlay
 - `E` — interact with a nearby zone or enter/leave an exploration map
 - `P` — pause
 - `Esc` — open the in-game menu, or close the topmost overlay
-- `Backspace` — close the topmost overlay, or save and return to the main menu
+- Save and quit to menu — unbound by default; closes the topmost overlay, or
+  saves and returns to the main menu
+- In menus outside the game, `Esc` or right click goes back
+- In any window, `Tab` / arrow keys move between controls and `Enter` or
+  `Space` activates
 
 ## Running
 

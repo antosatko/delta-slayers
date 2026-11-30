@@ -26,6 +26,10 @@ pub struct CarbonTheme {
     pub danger: Color,
     pub danger_background: Color,
     pub overlay: Color,
+    /// Highlight colours for game terms in running text; see `CarbonHighlight`.
+    pub gold: Color,
+    pub wood: Color,
+    pub stone: Color,
 }
 
 impl Default for CarbonTheme {
@@ -50,11 +54,32 @@ impl Default for CarbonTheme {
             danger: Color::srgb(1.000, 0.490, 0.533), // #ff7d88
             danger_background: Color::srgba(1.000, 0.490, 0.533, 0.10),
             overlay: Color::srgba(0.035, 0.045, 0.065, 0.72),
+            gold: Color::srgb(0.949, 0.757, 0.306),  // #f2c14e
+            wood: Color::srgb(0.831, 0.584, 0.353),  // #d4955a
+            stone: Color::srgb(0.612, 0.765, 0.788), // #9cc3c9
         }
     }
 }
 
 impl CarbonTheme {
+    pub fn highlight(&self, highlight: CarbonHighlight) -> Color {
+        match highlight {
+            CarbonHighlight::Accent => self.accent,
+            CarbonHighlight::Gold => self.gold,
+            CarbonHighlight::Wood => self.wood,
+            CarbonHighlight::Stone => self.stone,
+            CarbonHighlight::Quiet => self.quiet,
+        }
+    }
+
+    pub fn text_tone(&self, tone: CarbonTextTone) -> Color {
+        match tone {
+            CarbonTextTone::Ink => self.ink,
+            CarbonTextTone::Muted => self.muted,
+            CarbonTextTone::Quiet => self.quiet,
+        }
+    }
+
     pub(crate) fn button_background(
         &self,
         tone: CarbonButtonTone,
@@ -110,6 +135,28 @@ pub enum CarbonButtonTone {
     Danger,
 }
 
+/// Colour of a highlighted term. Resource highlights are reserved for the
+/// matching game resource so the colour itself identifies it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CarbonHighlight {
+    #[default]
+    Accent,
+    Gold,
+    Wood,
+    Stone,
+    /// Subdued, for entries that are not available yet.
+    Quiet,
+}
+
+/// Base colour of ordinary running text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CarbonTextTone {
+    Ink,
+    #[default]
+    Muted,
+    Quiet,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CarbonStatus {
     #[default]
@@ -139,27 +186,53 @@ pub struct CarbonSelection {
     pub selected: bool,
 }
 
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub(crate) struct CarbonHoverDelay {
-    pub delay_seconds: f32,
-    pub elapsed_seconds: f32,
-}
-
-#[derive(Component, Default, Clone, Copy, Debug)]
-pub(crate) struct CarbonHoverCard;
-
 pub struct CarbonPlugin;
 
 impl Plugin for CarbonPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CarbonTheme>().add_systems(
-            Update,
-            (
-                update_button_styles,
-                update_tab_labels,
-                update_reference_cards,
-            ),
-        );
+        app.init_resource::<CarbonTheme>()
+            .init_resource::<bevy::picking::cursor::OverrideCursor>()
+            .add_observer(crate::drag::drag_windows)
+            .add_observer(crate::drag::start_drag_cursor)
+            .add_observer(crate::drag::end_drag_cursor)
+            .add_systems(
+                Update,
+                (
+                    update_button_styles,
+                    update_tab_labels,
+                    crate::reference::track_reference_hover,
+                    (
+                        crate::drag::keep_draggables_in_view,
+                        crate::drag::apply_drag_offsets,
+                    )
+                        .chain(),
+                    crate::notifications::update_toasts,
+                ),
+            )
+            .init_resource::<crate::reference::CarbonReferenceCard>()
+            .init_resource::<crate::navigation::CarbonNavigation>()
+            .add_systems(Startup, crate::navigation::setup_arrow_navigation)
+            // Card input runs after the game's Update input, which leaves Escape
+            // to an open card. Card and rich-text content are filled before
+            // layout, so a change is laid out the same frame; the card is then
+            // placed from this frame's layout.
+            .add_systems(
+                PostUpdate,
+                (
+                    (
+                        crate::reference::handle_reference_input,
+                        crate::reference::project_reference_card,
+                        crate::rich_text::project_rich_text,
+                    )
+                        .chain()
+                        .before(bevy::ui::UiSystems::Layout),
+                    crate::reference::position_reference_card.after(bevy::ui::UiSystems::Layout),
+                    // Uses this frame's visibility, so a window that just
+                    // opened or closed moves focus at once.
+                    crate::navigation::keep_focus_in_open_window
+                        .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+                ),
+            );
     }
 }
 
@@ -192,45 +265,6 @@ fn update_tab_labels(mut tabs: Query<(&CarbonTab, &mut ButtonVariant)>) {
         let next = ButtonVariant::selected(tab.selected);
         if *variant != next {
             *variant = next;
-        }
-    }
-}
-
-fn update_reference_cards(
-    time: Res<Time>,
-    mut triggers: Query<(
-        &bevy::picking::hover::Hovered,
-        &mut CarbonHoverDelay,
-        &Children,
-    )>,
-    mut cards: Query<(&mut Visibility, &bevy::picking::hover::Hovered), With<CarbonHoverCard>>,
-) {
-    for (hovered, mut delay, children) in &mut triggers {
-        let card_hovered = children.iter().any(|child| {
-            cards
-                .get(child)
-                .map_or(false, |(_, card_hover)| card_hover.get())
-        });
-
-        if hovered.get() {
-            delay.elapsed_seconds =
-                (delay.elapsed_seconds + time.delta_secs()).min(delay.delay_seconds);
-        } else if !card_hovered {
-            delay.elapsed_seconds = 0.0;
-        }
-
-        let visible =
-            (hovered.get() && delay.elapsed_seconds >= delay.delay_seconds) || card_hovered;
-        let visibility = if visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-
-        for child in children {
-            if let Ok((mut card_visibility, _)) = cards.get_mut(*child) {
-                *card_visibility = visibility;
-            }
         }
     }
 }

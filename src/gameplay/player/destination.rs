@@ -16,56 +16,68 @@ pub(in crate::gameplay) const TRAJECTORY_ARROW_SPEED: f32 = 0.85;
 pub(in crate::gameplay) const DESTINATION_RING_RADIUS: f32 = 0.48;
 pub(in crate::gameplay) const DESTINATION_BEACON_HEIGHT: f32 = 0.72;
 
-/// Draws a sequence of small 3D arrows from the player to the selected
-/// destination. The path follows the character as it moves.
+/// Draws a sequence of small 3D arrows from the player along the remaining
+/// route to the selected destination. The route follows the character as it
+/// moves and bends at navmesh corners.
 pub(in crate::gameplay) fn draw_move_trajectory(
     mut gizmos: Gizmos<TrajectoryGizmoConfigGroup>,
     player: Query<&Transform, With<Player>>,
     target: Res<MovementTarget>,
     time: Res<Time>,
 ) {
-    let Some(destination) = target.destination else {
+    let Some(destination) = target.destination() else {
         return;
     };
     let Ok(player_transform) = player.single() else {
         return;
     };
 
-    let start = player_transform.translation + Vec3::Y * TRAJECTORY_HEIGHT;
-    let end = destination + Vec3::Y * TRAJECTORY_HEIGHT;
-    let mut offset = end - start;
-    offset.y = 0.0;
-    let distance = offset.length();
-    if distance <= 0.03 {
-        return;
-    }
-
-    let direction = offset / distance;
-    let arrow_color = Color::srgb(0.38, 0.78, 1.0);
-    let phase = trajectory_arrow_phase(time.elapsed_secs());
-    let mut arrow_start_distance = phase;
+    let lift = Vec3::Y * TRAJECTORY_HEIGHT;
+    let points: Vec<Vec3> = std::iter::once(player_transform.translation)
+        .chain(target.path.iter().copied())
+        .map(|point| point + lift)
+        .collect();
 
     // Arrows advance from the player toward the destination, then re-enter
-    // from behind to create a continuous, slowly flowing trajectory.
-    while arrow_start_distance < distance {
-        let arrow_end_distance = (arrow_start_distance + TRAJECTORY_ARROW_LENGTH).min(distance);
-        if arrow_end_distance - arrow_start_distance >= 0.12 {
-            let arrow_start = start + direction * arrow_start_distance;
-            let arrow_end = start + direction * arrow_end_distance;
-            gizmos
-                .arrow(arrow_start, arrow_end, arrow_color)
-                .with_tip_length(0.18);
+    // from behind to create a continuous, slowly flowing trajectory. Each
+    // arrow is clipped to the route segment it starts on.
+    let arrow_color = Color::srgb(0.38, 0.78, 1.0);
+    let mut arrow_start_distance = trajectory_arrow_phase(time.elapsed_secs());
+    let mut segment_start_distance = 0.0;
+    for segment in points.windows(2) {
+        let (start, end) = (segment[0], segment[1]);
+        let mut offset = end - start;
+        offset.y = 0.0;
+        let length = offset.length();
+        if length <= 1e-4 {
+            continue;
         }
-        arrow_start_distance += TRAJECTORY_ARROW_SPACING;
+        let direction = (end - start) / length;
+        let segment_end_distance = segment_start_distance + length;
+        while arrow_start_distance < segment_end_distance {
+            let local_start = arrow_start_distance - segment_start_distance;
+            let local_end = (local_start + TRAJECTORY_ARROW_LENGTH).min(length);
+            if local_end - local_start >= 0.12 {
+                gizmos
+                    .arrow(
+                        start + direction * local_start,
+                        start + direction * local_end,
+                        arrow_color,
+                    )
+                    .with_tip_length(0.18);
+            }
+            arrow_start_distance += TRAJECTORY_ARROW_SPACING;
+        }
+        segment_start_distance = segment_end_distance;
     }
 
     // The ground ring and vertical beacon distinguish the selected endpoint.
+    let end = destination + lift;
     let destination_color = Color::srgb(1.0, 0.78, 0.28);
-    let ring_center = end + Vec3::Y * 0.025;
     gizmos
         .circle(
             Isometry3d::new(
-                ring_center,
+                end + Vec3::Y * 0.025,
                 Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
             ),
             DESTINATION_RING_RADIUS,

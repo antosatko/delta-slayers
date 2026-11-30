@@ -1,6 +1,7 @@
 mod billboard;
-pub(crate) mod exploration;
+pub mod controls;
 mod environment;
+pub(crate) mod exploration;
 mod npc;
 mod occlusion;
 mod persistence;
@@ -10,7 +11,10 @@ mod systems;
 mod world;
 
 pub mod inventory;
+pub mod navmesh;
+pub mod notifications;
 pub mod player;
+pub mod shop;
 pub mod zones;
 
 use bevy::{
@@ -58,7 +62,7 @@ impl Plugin for GameplayPlugin {
         .register_type::<zones::ZoneKind>()
         .register_type::<zones::TriggerBox>()
         .register_type::<exploration::ExplorationPortal>()
-        .register_type::<player::MovementBlocker>()
+        .register_type::<navmesh::NavMesh>()
         .register_type::<spawning::SpawnPointKind>()
         .register_type::<spawning::SpawnPoint>()
         .register_type::<billboard::Billboard>()
@@ -73,18 +77,38 @@ impl Plugin for GameplayPlugin {
         .init_resource::<exploration::ActiveExplorationMap>()
         .init_resource::<exploration::ExplorationSession>()
         .init_resource::<inventory::InventoryModel>()
-        .init_resource::<inventory::InventoryActionRequest>()
         .init_resource::<pickups::NearbyPickup>()
         .init_resource::<pickups::PickupRequest>()
+        .add_message::<notifications::GameNotice>()
+        .init_resource::<navmesh::ActiveNavMesh>()
+        .init_resource::<shop::ShopModel>()
+        .init_resource::<shop::ShopRequest>()
         .init_resource::<GameStartMode>()
         .init_resource::<player::MovementTarget>()
         .init_resource::<player::PlayerSettings>()
+        .init_resource::<controls::Keybinds>()
+        .add_systems(Startup, controls::load_keybinds)
+        .add_systems(Last, controls::save_keybinds)
         .add_systems(Startup, environment::load_assets)
         .add_systems(Update, environment::collect_assets)
-        .add_systems(OnEnter(AppState::Loading), world::setup_game)
+        // Navmesh sources need final world-space transforms.
+        .add_systems(
+            PostUpdate,
+            navmesh::build_navmeshes
+                .after(bevy::transform::TransformSystems::Propagate)
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(
+            OnEnter(AppState::Loading),
+            (world::setup_game, shop::reset_shop, navmesh::reset_navmesh),
+        )
         .add_systems(
             Update,
-            inventory::apply_inventory_action
+            (
+                shop::apply_shop_request,
+                notifications::notify_capacity_changes,
+            )
+                .chain()
                 .after(UiSet::Input)
                 .before(UiSet::Projection)
                 .run_if(in_state(AppState::InGame)),
@@ -115,6 +139,7 @@ impl Plugin for GameplayPlugin {
                 player::adjust_camera.run_if(camera_input_enabled),
                 player::move_player_to_target.run_if(gameplay_simulation_enabled),
                 npc::chase_player.run_if(gameplay_simulation_enabled),
+                navmesh::settle_agents_on_navmesh,
                 exploration::apply_tile_materials,
                 exploration::sync_ground_height,
                 player::follow_camera,
@@ -174,6 +199,7 @@ fn gameplay_simulation_allowed(ui_state: &UiStack) -> bool {
         && !ui_state.game_menu_open()
         && !ui_state.exploration_setup_open()
         && !ui_state.inventory_open()
+        && ui_state.active_panel().is_none()
 }
 
 fn camera_input_allowed(ui_state: &UiStack) -> bool {
@@ -203,6 +229,16 @@ mod tests {
         ui.reset();
         ui.push(UiLayer::GameMenu);
         assert!(!gameplay_simulation_allowed(&ui));
+    }
+
+    #[test]
+    fn zone_windows_pause_gameplay_like_the_inventory() {
+        let mut ui = UiStack::default();
+        ui.push(UiLayer::Panel(zones::ZoneKind::Shop));
+        assert!(!gameplay_simulation_allowed(&ui));
+
+        ui.remove(UiLayer::Panel(zones::ZoneKind::Shop));
+        assert!(gameplay_simulation_allowed(&ui));
     }
 
     #[test]

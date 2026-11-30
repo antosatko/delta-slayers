@@ -5,6 +5,7 @@ use bevy::{
 };
 
 use super::{Player, PlayerSettings};
+use crate::gameplay::controls::{ActionInput, InputAction};
 
 pub const CAMERA_DISTANCE: f32 = 18.0;
 pub const CAMERA_HORIZONTAL_OFFSET: f32 = 0.45;
@@ -31,7 +32,7 @@ pub(crate) struct GameplayCamera {
 pub(in crate::gameplay) fn adjust_camera(
     mut player: Query<&mut Player>,
     mut camera: Query<&mut GameplayCamera>,
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    input: ActionInput,
     mouse_motion: Res<AccumulatedMouseMotion>,
     mouse_scroll: Res<AccumulatedMouseScroll>,
     scroll_conversion: Res<MouseScrollPixelsPerLine>,
@@ -43,29 +44,30 @@ pub(in crate::gameplay) fn adjust_camera(
         .iter()
         .any(|(cursor, visibility)| visibility.get() && cursor.cursor_over);
 
-    if mouse_buttons.just_pressed(MouseButton::Middle) {
+    if input.just_pressed(InputAction::CameraPan) {
         *pan_blocked_until_release = pointer_over_ui;
     }
-    if mouse_buttons.pressed(MouseButton::Middle) && pointer_over_ui {
+    if input.pressed(InputAction::CameraPan) && pointer_over_ui {
         *pan_blocked_until_release = true;
     }
-    if mouse_buttons.just_released(MouseButton::Middle) {
+    if input.just_released(InputAction::CameraPan) {
         *pan_blocked_until_release = false;
     }
 
     let motion = mouse_motion.delta;
-    if mouse_buttons.pressed(MouseButton::Middle)
+    if input.pressed(InputAction::CameraPan)
         && !*pan_blocked_until_release
         && motion.is_finite()
         && motion != Vec2::ZERO
-        && let (Ok(player), Ok(mut camera)) = (player.single_mut(), camera.single_mut()) {
-            let orientation = follow_camera_rotation(player.yaw, player.pitch);
-            let right = horizontal_camera_axis(orientation * Vec3::X);
-            let up = horizontal_camera_axis(orientation * Vec3::Y);
-            let scale = camera.distance * settings.camera_pan_sensitivity;
-            camera.pan_offset =
-                camera_pan_offset_after_drag(camera.pan_offset, motion, right, up, scale);
-        }
+        && let (Ok(player), Ok(mut camera)) = (player.single_mut(), camera.single_mut())
+    {
+        let orientation = follow_camera_rotation(player.yaw, player.pitch);
+        let right = horizontal_camera_axis(orientation * Vec3::X);
+        let up = horizontal_camera_axis(orientation * Vec3::Y);
+        let scale = camera.distance * settings.camera_pan_sensitivity;
+        camera.pan_offset =
+            camera_pan_offset_after_drag(camera.pan_offset, motion, right, up, scale);
+    }
 
     let scroll = mouse_scroll.to_lines(&scroll_conversion).delta.y;
     if !camera_scroll_allowed(pointer_over_ui, scroll) {
@@ -73,18 +75,12 @@ pub(in crate::gameplay) fn adjust_camera(
     }
 
     if let Ok(mut player) = player.single_mut() {
-        player.pitch = camera_pitch_after_scroll(
-            player.pitch,
-            scroll,
-            settings.camera_pitch_sensitivity,
-        );
+        player.pitch =
+            camera_pitch_after_scroll(player.pitch, scroll, settings.camera_pitch_sensitivity);
     }
     if let Ok(mut camera) = camera.single_mut() {
-        camera.distance = camera_distance_after_scroll(
-            camera.distance,
-            scroll,
-            settings.camera_zoom_sensitivity,
-        );
+        camera.distance =
+            camera_distance_after_scroll(camera.distance, scroll, settings.camera_zoom_sensitivity);
     }
 }
 
@@ -196,7 +192,6 @@ pub(in crate::gameplay) fn follow_camera(
     camera_transform.look_at(target, Vec3::Y);
 }
 
-
 #[cfg(test)]
 mod free_camera_tests {
     use super::*;
@@ -216,8 +211,7 @@ mod free_camera_tests {
         let player_delta = Vec3::new(2.5, 0.75, -1.25);
         let camera_anchor = player_start + offset;
 
-        let next_offset =
-            camera_pan_offset_after_player_movement(offset, player_delta, false);
+        let next_offset = camera_pan_offset_after_player_movement(offset, player_delta, false);
         let next_anchor = player_start + player_delta + next_offset;
 
         assert!(next_anchor.abs_diff_eq(camera_anchor, 1e-6));
@@ -226,8 +220,7 @@ mod free_camera_tests {
     #[test]
     fn auto_lock_clears_camera_offset_after_player_moves() {
         let offset = Vec3::new(12.0, 3.0, -5.0);
-        let next_offset =
-            camera_pan_offset_after_player_movement(offset, Vec3::X, true);
+        let next_offset = camera_pan_offset_after_player_movement(offset, Vec3::X, true);
 
         assert_eq!(next_offset, Vec3::ZERO);
     }

@@ -359,7 +359,11 @@ fn spawn_boundary_walls(
             }
 
             let a = hex_corner(tile.center, TILE_RADIUS_METERS, side);
-            let b = hex_corner(tile.center, TILE_RADIUS_METERS, (side + 1) % HEX_CORNER_COUNT);
+            let b = hex_corner(
+                tile.center,
+                TILE_RADIUS_METERS,
+                (side + 1) % HEX_CORNER_COUNT,
+            );
             let midpoint = (a + b) * 0.5;
             let edge = b - a;
             let yaw = edge.x.atan2(edge.y);

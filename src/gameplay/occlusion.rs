@@ -1,13 +1,6 @@
 use bevy::{camera::primitives::Aabb, prelude::*};
 use std::collections::HashSet;
 
-#[derive(Default)]
-struct OcclusionScratch {
-    processed: HashSet<Entity>,
-    pending: Vec<Entity>,
-    object_entities: Vec<Entity>,
-}
-
 use crate::gameplay::player::{GameplayCamera, PLAYER_VISUAL_HEIGHT, Player};
 
 const DEFAULT_OCCLUDED_OPACITY: f32 = 0.35;
@@ -41,31 +34,51 @@ pub struct PlayerOccluderMaterialState {
     opacity: f32,
 }
 
+/// Mesh entities under each `PlayerOccluder`, rebuilt only when occluders are
+/// added or a hierarchy changes rather than walked every frame.
+#[derive(Default)]
+pub(super) struct OccluderParts {
+    parts: Vec<(Entity, f32, Vec<Entity>)>,
+}
+
 /// Fades tagged objects when any mesh in their hierarchy intersects the
-/// segment from the gameplay camera to the player's visual center.
+/// segment from the gameplay camera to the player's visual center. Materials
+/// are only modified while an object is actually fading, so settled objects
+/// cause no asset updates.
 pub(super) fn fade_occluding_objects(
     mut commands: Commands,
     player: Query<&Transform, With<Player>>,
     camera: Query<&Transform, With<GameplayCamera>>,
     occluders: Query<(Entity, &PlayerOccluder)>,
+    changed_occluders: Query<(), Changed<PlayerOccluder>>,
+    changed_hierarchy: Query<(), Changed<Children>>,
+    mut removed_occluders: RemovedComponents<PlayerOccluder>,
     children: Query<&Children>,
     mesh_bounds: Query<(&GlobalTransform, &Aabb), With<Mesh3d>>,
     mut renderables: Query<
         (
-            Entity,
             &MeshMaterial3d<StandardMaterial>,
             Option<&mut PlayerOccluderMaterialState>,
         ),
         With<Mesh3d>,
     >,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut cache: Local<OccluderParts>,
     time: Res<Time>,
-    mut scratch: Local<OcclusionScratch>,
 ) {
+    if !changed_occluders.is_empty()
+        || !changed_hierarchy.is_empty()
+        || removed_occluders.read().count() > 0
+    {
+        cache.parts = collect_occluder_parts(&occluders, &children);
+    }
+    if cache.parts.is_empty() {
+        return;
+    }
+
     let (Ok(player), Ok(camera)) = (player.single(), camera.single()) else {
         return;
     };
-
     let camera_position = camera.translation;
     let player_position = player.translation + Vec3::Y * PLAYER_VISUAL_HEIGHT;
     if !camera_position.is_finite() || !player_position.is_finite() {
@@ -79,59 +92,36 @@ pub(super) fn fade_occluding_objects(
         0.0
     };
 
-    // Reuse scratch collections across frames to avoid repeated allocation.
-    scratch.processed.clear();
-    for (root, occluder) in &occluders {
-        scratch.pending.clear();
-        scratch.object_entities.clear();
-        scratch.pending.push(root);
-
-        while let Some(entity) = scratch.pending.pop() {
-            if !scratch.processed.insert(entity) {
-                continue;
-            }
-            scratch.object_entities.push(entity);
-            if let Ok(nested) = children.get(entity) {
-                scratch.pending.extend(nested.iter());
-            }
-        }
-
-        let is_occluding = scratch.object_entities.iter().any(|entity| {
+    for (_, occluded_opacity, parts) in &cache.parts {
+        let is_occluding = parts.iter().any(|entity| {
             let Ok((transform, aabb)) = mesh_bounds.get(*entity) else {
                 return false;
             };
             let (min, max) = transformed_aabb_bounds(aabb, transform);
             segment_intersects_aabb(camera_position, player_position, min, max)
         });
+        let target_opacity = if is_occluding { *occluded_opacity } else { 1.0 };
 
-        let target_opacity = if is_occluding {
-            if occluder.occluded_opacity.is_finite() {
-                occluder.occluded_opacity.clamp(0.0, 1.0)
-            } else {
-                DEFAULT_OCCLUDED_OPACITY
-            }
-        } else {
-            1.0
-        };
-
-        for &entity in &scratch.object_entities {
-            let Ok((_, material_handle, state)) = renderables.get_mut(entity) else {
+        for &entity in parts {
+            let Ok((material_handle, state)) = renderables.get_mut(entity) else {
                 continue;
             };
-
             if let Some(mut state) = state {
-                state.opacity += (target_opacity - state.opacity) * blend;
-                if (target_opacity - state.opacity).abs() < 0.001 {
-                    state.opacity = target_opacity;
+                if state.opacity == target_opacity {
+                    continue;
                 }
-
+                let mut opacity = state.opacity + (target_opacity - state.opacity) * blend;
+                if (target_opacity - opacity).abs() < 0.001 {
+                    opacity = target_opacity;
+                }
+                state.opacity = opacity;
                 let Some(mut material) = materials.get_mut(&material_handle.0) else {
                     continue;
                 };
                 material.base_color = state
                     .original_base_color
-                    .with_alpha(state.original_base_color.alpha() * state.opacity);
-                material.alpha_mode = if state.opacity < 0.999 {
+                    .with_alpha(state.original_base_color.alpha() * opacity);
+                material.alpha_mode = if opacity < 0.999 {
                     AlphaMode::Blend
                 } else {
                     state.original_alpha_mode
@@ -140,7 +130,6 @@ pub(super) fn fade_occluding_objects(
                 let Some(original) = materials.get(&material_handle.0).cloned() else {
                     continue;
                 };
-
                 let runtime_material = materials.add(original.clone());
                 commands.entity(entity).insert((
                     MeshMaterial3d(runtime_material),
@@ -153,6 +142,37 @@ pub(super) fn fade_occluding_objects(
             }
         }
     }
+}
+
+/// Walks each occluder's hierarchy once. A descendant shared with an outer
+/// tagged object is assigned only to the first occluder that reaches it.
+fn collect_occluder_parts(
+    occluders: &Query<(Entity, &PlayerOccluder)>,
+    children: &Query<&Children>,
+) -> Vec<(Entity, f32, Vec<Entity>)> {
+    let mut processed = HashSet::new();
+    occluders
+        .iter()
+        .map(|(root, occluder)| {
+            let mut pending = vec![root];
+            let mut parts = Vec::new();
+            while let Some(entity) = pending.pop() {
+                if !processed.insert(entity) {
+                    continue;
+                }
+                parts.push(entity);
+                if let Ok(nested) = children.get(entity) {
+                    pending.extend(nested.iter());
+                }
+            }
+            let opacity = if occluder.occluded_opacity.is_finite() {
+                occluder.occluded_opacity.clamp(0.0, 1.0)
+            } else {
+                DEFAULT_OCCLUDED_OPACITY
+            };
+            (root, opacity, parts)
+        })
+        .collect()
 }
 
 /// Converts a mesh's local AABB to a world-space axis-aligned box, accounting

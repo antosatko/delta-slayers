@@ -1,5 +1,4 @@
 use bevy::{
-    ecs::system::SystemParam,
     gltf::GltfAssetLabel,
     prelude::*,
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
@@ -13,7 +12,7 @@ use crate::{
             ActiveExplorationMap, ExplorationSession, ExplorationTravelRequest,
             NearbyExplorationPortal,
         },
-        inventory::{InventoryActionRequest, InventoryModel},
+        inventory::InventoryModel,
         persistence::load_game,
         player::{self, GameplayCamera, Player, PlayerVisual},
         spawning::WorldStartup,
@@ -21,12 +20,6 @@ use crate::{
     },
     ui::stack::UiStack,
 };
-
-#[derive(SystemParam)]
-pub(super) struct InventorySetupParams<'w> {
-    inventory: ResMut<'w, InventoryModel>,
-    action_request: ResMut<'w, InventoryActionRequest>,
-}
 
 pub(super) fn setup_game(
     mut commands: Commands,
@@ -44,7 +37,7 @@ pub(super) fn setup_game(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut startup: ResMut<WorldStartup>,
     mut movement_target: ResMut<player::MovementTarget>,
-    mut inventory: InventorySetupParams,
+    mut inventory: ResMut<InventoryModel>,
 ) {
     nearby.0 = None;
     movement_target.clear();
@@ -81,8 +74,7 @@ pub(super) fn setup_game(
             )
         });
     visited.0 = saved_visited;
-    *inventory.inventory = saved_inventory;
-    inventory.action_request.0 = None;
+    *inventory = saved_inventory;
 
     commands.spawn((
         DirectionalLight {

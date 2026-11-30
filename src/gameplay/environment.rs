@@ -182,12 +182,7 @@ impl EnvironmentAssets {
             .get(&biome)
             .map_or(&[][..], Vec::as_slice);
 
-        choose_spawnable(
-            biome_objects,
-            &self.general_objects,
-            max_size_units,
-            roll,
-        )
+        choose_spawnable(biome_objects, &self.general_objects, max_size_units, roll)
     }
 }
 
@@ -215,8 +210,7 @@ pub(super) fn load_assets(
     environment.sources.push(AssetSource {
         kind: AssetSourceKind::General,
         path: GENERAL_OBJECTS_FILE.to_owned(),
-        handle: asset_server
-            .load(GltfAssetLabel::Scene(0).from_asset(GENERAL_OBJECTS_FILE)),
+        handle: asset_server.load(GltfAssetLabel::Scene(0).from_asset(GENERAL_OBJECTS_FILE)),
         processed: false,
     });
 }
@@ -298,9 +292,7 @@ pub(super) fn collect_assets(
             let spawn_points = collect_object_spawn_points(&asset.world, root_entity);
             let mesh_count = count_meshes(&asset.world);
             if mesh_count == 0 {
-                warn!(
-                    "Tile prototype from {path} lost all Mesh3d components during extraction"
-                );
+                warn!("Tile prototype from {path} lost all Mesh3d components during extraction");
                 continue;
             }
 
@@ -357,7 +349,9 @@ pub(super) fn collect_assets(
                 .filter(|entity| entity.get::<Pickup>().is_some())
                 .count();
             if pickup_count > 0 {
-                info!("Extracted {pickup_count} Pickup component(s) from an object prototype in {path}");
+                info!(
+                    "Extracted {pickup_count} Pickup component(s) from an object prototype in {path}"
+                );
             }
 
             removed_authoring_nodes += strip_prototype_markers(&mut asset.world, root_entity);
@@ -452,7 +446,10 @@ fn asset_world_transform(world: &World, entity: Entity) -> GlobalTransform {
 
     let mut transform = GlobalTransform::IDENTITY;
     for ancestor in ancestry.into_iter().rev() {
-        let local = world.get::<Transform>(ancestor).copied().unwrap_or_default();
+        let local = world
+            .get::<Transform>(ancestor)
+            .copied()
+            .unwrap_or_default();
         transform = transform.mul_transform(local);
     }
 
@@ -461,10 +458,7 @@ fn asset_world_transform(world: &World, entity: Entity) -> GlobalTransform {
 
 /// Reads spawn markers only from the selected prototype subtree. Collection
 /// and scene metadata must never become additional object spawn points.
-fn collect_object_spawn_points(
-    world: &World,
-    prototype_root: Entity,
-) -> Vec<ObjectSpawnPoint> {
+fn collect_object_spawn_points(world: &World, prototype_root: Entity) -> Vec<ObjectSpawnPoint> {
     let mut pending = vec![(prototype_root, GlobalTransform::IDENTITY)];
     let mut points = Vec::new();
 
@@ -702,13 +696,11 @@ fn extract_collection_roots(
 
 fn hierarchy_contains_mesh(world: &World, entity: Entity) -> bool {
     world.get::<Mesh3d>(entity).is_some()
-        || world
-            .get::<Children>(entity)
-            .is_some_and(|children| {
-                children
-                    .iter()
-                    .any(|child| hierarchy_contains_mesh(world, child))
-            })
+        || world.get::<Children>(entity).is_some_and(|children| {
+            children
+                .iter()
+                .any(|child| hierarchy_contains_mesh(world, child))
+        })
 }
 
 fn collect_hierarchy_entities(world: &World, entity: Entity, output: &mut Vec<Entity>) {
@@ -774,8 +766,7 @@ mod tests {
             .id();
         let root = world
             .spawn((
-                Transform::from_xyz(10.0, 1.0, -4.0)
-                    .with_scale(Vec3::new(2.0, 1.0, 2.0)),
+                Transform::from_xyz(10.0, 1.0, -4.0).with_scale(Vec3::new(2.0, 1.0, 2.0)),
                 ChildOf(scene_root),
             ))
             .id();
@@ -800,16 +791,16 @@ mod tests {
         let points = collect_object_spawn_points(&world, root);
 
         assert_eq!(points.len(), 2);
-        assert!(points.iter().any(|point| {
-            point
-                .position
-                .abs_diff_eq(Vec3::new(12.0, 1.0, 0.0), 1e-5)
-        }));
-        assert!(points.iter().any(|point| {
-            point
-                .position
-                .abs_diff_eq(Vec3::new(6.0, 1.0, -4.0), 1e-5)
-        }));
+        assert!(
+            points
+                .iter()
+                .any(|point| { point.position.abs_diff_eq(Vec3::new(12.0, 1.0, 0.0), 1e-5) })
+        );
+        assert!(
+            points
+                .iter()
+                .any(|point| { point.position.abs_diff_eq(Vec3::new(6.0, 1.0, -4.0), 1e-5) })
+        );
     }
 
     #[test]
@@ -885,10 +876,7 @@ mod tests {
 
         let mut world = World::new();
         let root = world
-            .spawn(
-                Transform::from_xyz(10.0, 3.0, 4.0)
-                    .with_scale(Vec3::new(2.0, 1.0, 1.0)),
-            )
+            .spawn(Transform::from_xyz(10.0, 3.0, 4.0).with_scale(Vec3::new(2.0, 1.0, 1.0)))
             .id();
         world.spawn((
             Mesh3d(mesh_handle),
@@ -905,9 +893,7 @@ mod tests {
     fn normalize_prototype_root_removes_collection_ancestors() {
         let mut world = World::new();
         let scene = world.spawn(Transform::IDENTITY).id();
-        let collection = world
-            .spawn((Transform::IDENTITY, ChildOf(scene)))
-            .id();
+        let collection = world.spawn((Transform::IDENTITY, ChildOf(scene))).id();
         let root = world
             .spawn((
                 Name::new("Prototype"),
@@ -918,11 +904,7 @@ mod tests {
         let mut asset = WorldAsset::new(world);
 
         assert_eq!(
-            normalize_prototype_root(
-                &mut asset,
-                Some(&Name::new("Prototype")),
-                "test.glb"
-            ),
+            normalize_prototype_root(&mut asset, Some(&Name::new("Prototype")), "test.glb"),
             Some(root)
         );
 
@@ -961,11 +943,7 @@ mod tests {
         let mut asset = WorldAsset::new(world);
 
         assert_eq!(
-            normalize_prototype_root(
-                &mut asset,
-                Some(&Name::new("Prototype")),
-                "test.glb"
-            ),
+            normalize_prototype_root(&mut asset, Some(&Name::new("Prototype")), "test.glb"),
             Some(root)
         );
 
