@@ -7,7 +7,12 @@
 //! hovered toast open, and a pointer click on it bubbles to the slot root,
 //! where the owner can observe `PointerClick` to dismiss it.
 
-use bevy::{picking::hover::Hovered, prelude::*, ui::RelativeCursorPosition};
+use bevy::{
+    picking::{cursor::EntityCursor, hover::Hovered},
+    prelude::*,
+    ui::RelativeCursorPosition,
+    window::SystemCursorIcon,
+};
 
 use crate::{CarbonStatus, CarbonTheme};
 
@@ -44,8 +49,9 @@ pub fn notification_stack(z_index: i32, bottom: Val, slots: impl SceneList) -> i
     }
 }
 
-/// One toast slot, hidden until a projection system shows it. `text` must
-/// provide the `Text` and may add a marker component for projection.
+/// One toast slot, hidden until a projection system shows it. `text` is the
+/// message: a `Text` or a `rich_text` line, with any marker component the
+/// projection needs. Font and colour are set here for a plain `Text`.
 pub fn notification_toast(text: impl Scene) -> impl Scene {
     bsn! {
         Node {
@@ -58,6 +64,7 @@ pub fn notification_toast(text: impl Scene) -> impl Scene {
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_raised)))
         CarbonToast
+        EntityCursor::System(SystemCursorIcon::Pointer)
         Hovered(false)
         RelativeCursorPosition
         Visibility::Hidden

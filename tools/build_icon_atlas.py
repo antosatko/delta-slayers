@@ -5,12 +5,14 @@ The atlas is a grid of white glyphs; widgets tint them at runtime. The symbol
 order below defines atlas cells and must match `CarbonIcon::atlas_rect` in
 crates/delta-slayers-ui/src/widgets.rs, as must CELL_SIZE and COLUMNS.
 
-Requires the `resvg` CLI (`cargo install resvg`) on PATH, or set RESVG to its
-path. Usage: python3 tools/build_icon_atlas.py
+Uses the `resvg` CLI (`cargo install resvg`) on PATH, or RESVG set to its path.
+Without it, falls back to librsvg through PyGObject and pycairo, which many
+Linux desktops already have. Usage: python3 tools/build_icon_atlas.py
 """
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,11 +26,34 @@ SYMBOLS = [
     "nav-back", "nav-forward", "nav-confirm", "nav-cancel", "nav-menu", "nav-settings",
     "contracts", "character", "book", "map", "trade", "anvil",
     "search", "add", "compass", "wood", "stone",
+    "helmet", "amulet", "pauldrons", "cuirass", "gauntlet-left", "gauntlet-right",
+    "greaves", "boots",
 ]
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "assets/ui/icons/hud-icons.svg"
 OUTPUT = ROOT / "assets/ui/icons/hud-icons.png"
+
+
+def rasterize(svg_path: Path, png_path: Path) -> None:
+    """Render an SVG at its intrinsic size with resvg, or librsvg if absent."""
+    resvg = os.environ.get("RESVG", "resvg")
+    if shutil.which(resvg):
+        subprocess.run([resvg, str(svg_path), str(png_path)], check=True)
+        return
+    import gi
+
+    gi.require_version("Rsvg", "2.0")
+    import cairo
+    from gi.repository import Rsvg
+
+    handle = Rsvg.Handle.new_from_file(str(svg_path))
+    width, height = (int(v) for v in handle.get_intrinsic_size_in_pixels()[1:])
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+    viewport = Rsvg.Rectangle()
+    viewport.x, viewport.y, viewport.width, viewport.height = 0, 0, width, height
+    handle.render_document(cairo.Context(surface), viewport)
+    surface.write_to_png(str(png_path))
 
 
 def main() -> int:
@@ -56,11 +81,10 @@ def main() -> int:
         f"{body.group(1)}\n{uses}\n</svg>\n"
     )
 
-    resvg = os.environ.get("RESVG", "resvg")
     with tempfile.TemporaryDirectory() as tmp:
         sheet_path = Path(tmp) / "sheet.svg"
         sheet_path.write_text(sheet)
-        subprocess.run([resvg, str(sheet_path), str(OUTPUT)], check=True)
+        rasterize(sheet_path, OUTPUT)
     print(f"wrote {OUTPUT} ({width}x{height}, {len(SYMBOLS)} icons)")
     return 0
 

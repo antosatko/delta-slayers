@@ -1,10 +1,13 @@
 use bevy::{picking::events::PointerClick, prelude::*};
-use delta_slayers_ui::{notification_stack, notification_toast};
+use delta_slayers_ui::{
+    CarbonRichText, CarbonTextTone, notification_stack, notification_toast, rich_text,
+};
 
 use crate::{
     app::state::AppState,
     ui::notifications::{
-        NOTIFICATION_SLOTS, NotificationSlot, NotificationText, NotificationViewModel,
+        NOTIFICATION_SLOTS, NOTIFICATION_WORD_SLOTS, NotificationSlot, NotificationText,
+        NotificationViewModel,
     },
 };
 
@@ -14,7 +17,10 @@ pub(in crate::ui) fn notifications() -> impl Scene {
     let slots: Vec<_> = (0..NOTIFICATION_SLOTS)
         .map(|slot| {
             bsn! {
-                @notification_toast(bsn! { Text("") NotificationText(slot) })
+                @notification_toast(bsn! {
+                    @rich_text(NOTIFICATION_WORD_SLOTS, 13.0, CarbonTextTone::Ink, CarbonRichText::default())
+                    NotificationText(slot)
+                })
                 NotificationSlot(slot)
                 on(move |_click: On<PointerClick>, mut view_model: ResMut<NotificationViewModel>| {
                     view_model.dismiss(slot);

@@ -46,6 +46,7 @@ Within those areas:
 | `gameplay/exploration/hex.rs` | Axial coordinates, hex layout, and neighbor geometry |
 | `gameplay/inventory.rs` | Resource stacks, item instances, capacity accounting, inventory actions, and automatic-acquisition rules |
 | `gameplay/shop.rs` | Merchant catalog, session stock, buy/sell rules, and shop requests |
+| `gameplay/controls.rs` | Rebindable actions (`InputAction`), the `Keybinds` resource and its `keybinds.txt` file, and the `ActionInput` system parameter |
 | `gameplay/notifications.rs` | Typed `GameNotice` messages for outcomes the player should hear about, and capacity-change notices |
 | `gameplay/pickups.rs` | Blender-authored pickup configuration, proximity detection, cooldowns, and inventory actions |
 | `gameplay/world.rs` | In-game world setup and the world-ready transition |
@@ -59,6 +60,13 @@ Within those areas:
 | `ui/inventory.rs` | Inventory ViewModel, UI labels, and model-to-view projection |
 | `ui/shop.rs` | Shop ViewModel, label markers, and shop projection |
 | `ui/notifications.rs` | Notice wording, the toast queue ViewModel, and toast-slot projection |
+| `crates/delta-slayers-ui/src/rich_text.rs` | Rich text lines with highlighted terms |
+| `crates/delta-slayers-ui/src/reference.rs` | The shared reference card (hover tips with nested entries), triggers, and tip markers |
+| `ui/keybinds.rs` | Keybinds menu state: binding capture, slot labels, status line, and key names shown in prompts |
+| `ui/screens/keybinds.rs` | The keybinds window (in game) and screen (from the main menu's Settings) |
+| `crates/delta-slayers-ui/src/navigation.rs` | Keyboard navigation: arrow keys between controls and focus that follows the topmost window |
+| `ui/glossary.rs` | Reference-card entries for game terms (resources, capacity, shop, pickups) |
+| `ui/screens/reference.rs` | Spawns the one shared reference card at startup |
 | `ui/screens/` | BSN scene definitions for loading, gameplay, main menu, player settings, shop, and placeholder screens |
 | `ui/screens/window.rs` | In-game wrappers around the Carbon overlay shells (InGame lifetime and UiStack close) |
 | `ui/systems/input.rs` | UI input and navigation actions |
@@ -295,7 +303,7 @@ suspended. Debug builds also show a dismissible panel on map entry with the
 resolved seed and effective generation parameters. The town scene stays loaded
 while the generated map is placed in a distant world area. Its return beacon
 restores the town-side transform. The current save format stores town state
-only; using Backspace while exploring saves the return anchor so a subsequent
+only; using Save and quit (unbound by default; set it in Keybinds) while exploring saves the return anchor so a subsequent
 Quick Load starts back in town rather than at the generated map's world offset.
 
 The generator is a first exploration pass, not the final ecosystem system. It
@@ -308,14 +316,20 @@ Standing in the Shop `TriggerBox` and pressing E pushes
 `UiLayer::Panel(ZoneKind::Shop)`, which shows the shop window from
 `ui/screens/shop.rs`. Like the inventory, it uses the shared window shell:
 a summary strip (balance and capacity), then "Merchant stock" and "Your goods"
-tile grids side by side, with a Buy or Sell button under each tile.
-Resources use icon tiles and items use their artwork, as in the inventory. Gold is the currency. The
+panels side by side. In each, resources are compact one-line
+`resource_trade_cell`s (icon, name over price, button) in a two-column
+`resource_grid`, and items are artwork tiles with the button underneath.
+Merchant stock lists every buy offer. "Your goods" lists the resources the
+merchant buys and only the items the player actually carries, one tile per
+item instance: items never stack. Each tile's Sell button writes
+`ShopAction::SellItem(id)` for that exact instance. Gold is the currency. The
 fixed catalog in `gameplay/shop.rs` lists buy offers with finite stock and
 sell offers for Wood, Stone, and every item kind. Each button trades one unit
 by writing a `ShopAction` to `ShopRequest`; `apply_shop_request` performs it
 only while `NearbyZone` is the shop and announces the resulting `ShopResult`
 as a `GameNotice`, which appears as a toast. Purchases are manual inventory actions, so they may exceed
-capacity; selling an item removes its most recently acquired instance. Stock is
+capacity; `SellItem` removes the chosen instance and `Sell(index)` (used for
+resources) removes one unit, or the most recently acquired instance of an item. Stock is
 restored at the start of each gameplay session and is not saved. Prices are
 placeholder values. Zone windows (Shop and Guild) pause the simulation in the
 same way as the inventory.
@@ -340,6 +354,129 @@ and clicking it dismisses it at once; toasts carry `RelativeCursorPosition`, so
 those clicks never reach gameplay. To report a new outcome, add a `GameNotice`
 variant, write it from the gameplay system, and add its wording in `describe`.
 Prefer a notice over adding a status label to a screen.
+
+## Equipment paper doll
+
+The inventory's Character panel shows the full-body portrait at its own
+aspect ratio (`PORTRAIT_SIZE`) with the equipment slots on top of it
+(`paper_doll`, `paper_doll_slot`), each centred on the body part it equips:
+Head, Neck, Shoulders (on the character's right shoulder), Torso, both arms,
+Legs, and Boots. The character faces the viewer, so its right arm is on the
+left of the screen. Slots are square and slightly transparent, with the same
+surface and corners as item tiles, so equipped item art will sit in them the
+way it does in the inventory grid. Slot centres live in `GEAR_SLOTS` in
+`ui/screens/gameplay.rs` and must be moved if the portrait art changes. Each
+slot has its own equipment icon (helmet, amulet, pauldrons, cuirass, left and
+right gauntlets, greaves, boots). Slots are still visual placeholders until
+equipment rules exist.
+
+## Controls and keybinds
+
+Input the player can rebind is read through `ActionInput` (in
+`gameplay/controls.rs`) by `InputAction`, never by naming a `KeyCode` or
+`MouseButton`. Each action has a primary and a secondary binding, a key or a
+mouse button: movement (WASD and arrows), sprint (Shift), interact (E),
+inventory (right mouse, I), pause (P), save and quit (unbound until the player binds it), and camera
+pan (middle mouse). Escape (game menu, close windows, cancel) and the left
+mouse button (interface and click-to-move) are fixed. An input drives one
+action only; binding it elsewhere moves it. `Keybinds` loads from
+`keybinds.txt` at startup and is written back whenever it changes; missing or
+unknown entries keep their defaults, so new actions arrive bound.
+
+On screens outside gameplay (Settings, Keybinds, Load, Credits), Escape or
+right-click goes back by requesting the window's Close, so each screen's own
+close handler decides where back leads (Keybinds returns to Settings, the
+others to the main menu). These inputs are fixed; an open reference card or a
+keybind capture takes them first.
+
+The keybinds menu is a window from the in-game Settings panel
+(`UiLayer::Keybinds`) and a screen from the main menu's Settings
+(`AppState::Keybinds`). Activating a slot captures the next key or mouse
+button: Delete clears the slot, Escape cancels, and a key taken from another
+action is reported in the status line. The capture listens only once every
+key and mouse button has been released after it started, ignores the left
+button (clicking another slot moves the capture), and only a left click or the
+keyboard starts one, so neither the starting click nor a bound mouse button
+can restart or end it. The capture consumes the input it takes so it does not
+also act in the game. Prompts that name a key, such as the
+interaction prompt, show the current binding (`ActionKeyText`).
+
+## Keyboard navigation
+
+Every Carbon window is a modal tab group. Tab and Shift+Tab cycle through its
+controls (Bevy's tab navigation), the arrow keys move to the nearest control
+in that direction, and Enter or Space activates the focused one, which shows a
+focus outline. Focus follows the topmost open window: opening a window focuses
+its first control (title-bar controls come last), and closing it moves focus
+to the next window or clears it, so Enter and Space never reach hidden
+buttons. Arrow keys only navigate while a button, checkbox, or "?" is focused,
+and only while a window is open, so they still move the player otherwise.
+Focusing a "?" opens its reference card at once. `CarbonNavigation::enabled`
+turns arrow navigation and automatic focus off, as the keybinds capture does.
+
+## Hover tips and the reference card
+
+The game has no explanatory captions under labels. Explanations live in one
+shared reference card ported from the UI design (`designs/ui`, "reference
+card"), spawned once at startup and used by every screen:
+
+- Any node with `CarbonReferenceTrigger` opens the card after a 600 ms hover
+  dwell. The card stays open while the pointer is on the trigger or the card
+  and closes 180 ms after it leaves both.
+- Highlighted terms in `rich_text` and `tip_marker`s (the small "?" beside a
+  label or section header) also pin the card when clicked. Tiles, resource
+  cells, and the window "?" are hover-only, so clicks keep their own action.
+- Entries nest. Links in the description and the Related list open the linked
+  entry in the same card and pin it; Back or Escape returns one level, and
+  Close, Escape at the first level, or a press outside closes the card. While
+  the card is open, the game's Escape and right-click handling leave those
+  inputs to it.
+- The card sits below its trigger, or above when only that fits, keeps that
+  side and its trigger-facing edge while navigating, and scrolls with the
+  mouse wheel when an entry is long. It closes when its trigger disappears.
+
+An entry (`CarbonReference`) has a title, category, icon, highlight colour,
+description paragraphs with links, a facts table, and related entries.
+Linked entries are `&'static`, so game terms are `static` items in
+`ui/glossary.rs` that link to each other (Gold, Wood, Stone, Capacity, Shop,
+Pickups, Resources). Simple explanations use `CarbonReference::tip`, and window
+help (`WindowSpec::with_help`) becomes a `guide` entry. Former captions are now
+tips: setting and exploration-parameter descriptions (`tipped_label`), the
+Resources, Fast travel, and Developer headings, and window intros for
+Settings, Exploration setup, Game menu, and Paused. Status text such as
+empty-list and overflow lines stays on screen.
+
+The mouse cursor shows what a press would do: pointer over buttons, toasts,
+and clickable terms; help over "?" markers; grab over window title bars
+(grabbing while dragging); a left-right resize cursor over number fields,
+which change by dragging, and a text cursor while one is edited (from Feathers);
+and the default arrow over plain text, passive tiles, and the world. Widgets
+declare this with Bevy's `EntityCursor`; see the UI crate's README.
+
+Game terms in running text are highlighted terms: `rich_text` fills a
+wrapping line of word slots from its `CarbonRichText` component (plain text
+mixed with `CarbonTerm`s), so projection systems write `CarbonRichText`
+instead of `Text` for lines that mention terms. A term is a coloured word, or
+just its tinted icon when it has one, and points at its glossary entry.
+`ui/inventory.rs::resource_term` makes Gold the coin icon in gold and Wood and
+Stone their coloured names. Shop prices and balance ("12 ⦿"), shop and pickup
+toasts, and resource cells use these terms. Gold amounts are always written as
+the number and the coin, never the word "gold".
+
+Resources and items look different everywhere: resources are stackable, so
+they are compact cells in a fixed-column `resource_grid` (tinted icon,
+coloured name, amount or price); items are individual pieces of loot shown as
+square artwork tiles. The inventory grid has four columns and the shop's
+half-width panels two; more resources add rows. Until more resources exist,
+the inventory also shows dimmed `PLACEHOLDER_RESOURCES` (Iron, Herbs, Crystal,
+Bone, Leather) from `ui/inventory.rs`. They are UI-only and never reach
+gameplay or saves; remove each when its real `ResourceKind` is added.
+
+Carried items are listed per instance in both the inventory and the shop, not
+grouped by kind. Because BSN authors the UI up front, each list has
+`OWNED_ITEM_SLOTS` (32) tile slots that `sync_owned_items` fills from
+`InventoryModel::items` (artwork, name, visibility); an empty line shows when
+nothing is carried and an overflow line counts items beyond the slots.
 
 ## Persistence
 
@@ -474,7 +611,7 @@ than hand-rolling a backdrop and frame. `window(z, spec, contents)` gives:
 - a frame sized by `WindowSize` (`Large` for inventory-style screens, `Medium`
   for forms, `Compact` for short menus);
 - a title bar described by `WindowSpec`: the title, then at the top right the
-  optional close hint, optional "?" help card, and optional Close button;
+  optional "?" help and optional Close button (no shortcut labels);
 - dragging by the title bar (`CarbonDraggable` / `CarbonDragHandle`). The
   position lasts while the entity exists, but every frame it is clamped so the
   title bar stays fully on screen and at least 160 px of the window stays

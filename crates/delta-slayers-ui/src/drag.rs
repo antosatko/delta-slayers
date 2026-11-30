@@ -6,10 +6,15 @@
 //! `apply_drag_offsets` projects it into `UiTransform`.
 
 use bevy::{
-    picking::{events::PointerDrag, pointer::PointerButton},
+    picking::{
+        cursor::{EntityCursor, OverrideCursor},
+        events::{PointerDrag, PointerDragEnd, PointerDragStart},
+        pointer::PointerButton,
+    },
     prelude::*,
     ui::UiTransform,
     ui_widgets::Button,
+    window::SystemCursorIcon,
 };
 
 /// Height of the strip at the top of a draggable node that must stay on
@@ -27,9 +32,41 @@ pub struct CarbonDraggable {
     pub offset: Vec2,
 }
 
-/// The grab area that moves the nearest `CarbonDraggable` ancestor.
+/// The grab area that moves the nearest `CarbonDraggable` ancestor. It shows
+/// the grab cursor, and the grabbing cursor while a drag is in progress.
 #[derive(Component, Clone, Copy, Debug, Default)]
+#[require(EntityCursor = EntityCursor::System(SystemCursorIcon::Grab))]
 pub struct CarbonDragHandle;
+
+/// Shows the grabbing cursor everywhere while a window is dragged, so it does
+/// not flicker when the pointer outruns the title bar.
+pub(crate) fn start_drag_cursor(
+    drag: On<PointerDragStart>,
+    handles: Query<(), With<CarbonDragHandle>>,
+    buttons: Query<(), With<Button>>,
+    parents: Query<&ChildOf>,
+    mut cursor: ResMut<OverrideCursor>,
+) {
+    if drag.button != PointerButton::Primary || buttons.contains(drag.entity) {
+        return;
+    }
+    let on_handle = std::iter::once(drag.entity)
+        .chain(parents.iter_ancestors(drag.entity))
+        .take_while(|entity| !buttons.contains(*entity))
+        .any(|entity| handles.contains(entity));
+    if on_handle && drag.entity == drag.original_event_target() {
+        cursor.0 = Some(EntityCursor::System(SystemCursorIcon::Grabbing));
+    }
+}
+
+/// Restores hover-driven cursors when a window drag ends.
+pub(crate) fn end_drag_cursor(drag: On<PointerDragEnd>, mut cursor: ResMut<OverrideCursor>) {
+    if drag.entity == drag.original_event_target()
+        && cursor.0 == Some(EntityCursor::System(SystemCursorIcon::Grabbing))
+    {
+        cursor.0 = None;
+    }
+}
 
 pub(crate) fn drag_windows(
     mut drag: On<PointerDrag>,

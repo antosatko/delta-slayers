@@ -1,7 +1,7 @@
 mod input;
 mod projection;
 
-pub(super) use input::handle_ui_input;
+pub(super) use input::{go_back_from_app_screen, handle_ui_input};
 pub(super) use projection::{
     developer_settings_projection, exploration_debug_panel_projection,
     exploration_setup_projection, fast_travel_menu_visibility_system,

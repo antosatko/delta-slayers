@@ -5,6 +5,7 @@ use bevy::{
 };
 
 use super::{Player, PlayerSettings};
+use crate::gameplay::controls::{ActionInput, InputAction};
 
 pub const CAMERA_DISTANCE: f32 = 18.0;
 pub const CAMERA_HORIZONTAL_OFFSET: f32 = 0.45;
@@ -31,7 +32,7 @@ pub(crate) struct GameplayCamera {
 pub(in crate::gameplay) fn adjust_camera(
     mut player: Query<&mut Player>,
     mut camera: Query<&mut GameplayCamera>,
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    input: ActionInput,
     mouse_motion: Res<AccumulatedMouseMotion>,
     mouse_scroll: Res<AccumulatedMouseScroll>,
     scroll_conversion: Res<MouseScrollPixelsPerLine>,
@@ -43,18 +44,18 @@ pub(in crate::gameplay) fn adjust_camera(
         .iter()
         .any(|(cursor, visibility)| visibility.get() && cursor.cursor_over);
 
-    if mouse_buttons.just_pressed(MouseButton::Middle) {
+    if input.just_pressed(InputAction::CameraPan) {
         *pan_blocked_until_release = pointer_over_ui;
     }
-    if mouse_buttons.pressed(MouseButton::Middle) && pointer_over_ui {
+    if input.pressed(InputAction::CameraPan) && pointer_over_ui {
         *pan_blocked_until_release = true;
     }
-    if mouse_buttons.just_released(MouseButton::Middle) {
+    if input.just_released(InputAction::CameraPan) {
         *pan_blocked_until_release = false;
     }
 
     let motion = mouse_motion.delta;
-    if mouse_buttons.pressed(MouseButton::Middle)
+    if input.pressed(InputAction::CameraPan)
         && !*pan_blocked_until_release
         && motion.is_finite()
         && motion != Vec2::ZERO

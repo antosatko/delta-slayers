@@ -39,9 +39,9 @@ fn placeholder_content(
     description: &'static str,
     state: AppState,
 ) -> impl Scene {
-    let spec = WindowSpec::new(title, WindowSize::Compact).closable(None);
+    let spec = WindowSpec::new(title, WindowSize::Compact).closable();
     bsn! {
-        @app_window(state, spec, bsn_list! {
+        @app_window(state, AppState::MainMenu, spec, bsn_list! {
             @muted_text(description, 13.0)
         })
     }

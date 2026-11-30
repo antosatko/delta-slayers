@@ -156,3 +156,14 @@ mod tests {
         assert_eq!(view_model.config.seed, None);
     }
 }
+
+/// Text showing the current primary binding of a rebindable action, such as
+/// the key in the interaction prompt. Filled by `sync_action_key_texts`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct ActionKeyText(pub crate::gameplay::controls::InputAction);
+
+impl Default for ActionKeyText {
+    fn default() -> Self {
+        Self(crate::gameplay::controls::InputAction::Interact)
+    }
+}

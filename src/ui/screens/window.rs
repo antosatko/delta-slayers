@@ -34,9 +34,10 @@ pub(in crate::ui) fn game_window(
 
 /// Carbon window for an application screen outside gameplay (main menu,
 /// settings, credits). It sits on the page background, lives while `state` is
-/// active, and answers Close by returning to the main menu.
+/// active, and answers Close by returning to `back`.
 pub(in crate::ui) fn app_window(
     state: AppState,
+    back: AppState,
     spec: WindowSpec,
     contents: impl SceneList,
 ) -> impl Scene {
@@ -49,8 +50,8 @@ pub(in crate::ui) fn app_window(
         DespawnOnExit::<AppState>(state)
         Children [
             @window(0, spec, contents)
-            on(|_close: On<WindowCloseRequested>, mut next: ResMut<NextState<AppState>>| {
-                next.set(AppState::MainMenu);
+            on(move |_close: On<WindowCloseRequested>, mut next: ResMut<NextState<AppState>>| {
+                next.set(back);
             })
         ]
     }

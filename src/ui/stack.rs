@@ -12,6 +12,7 @@ pub enum UiLayer {
     ExplorationSetup,
     GameMenu,
     Settings,
+    Keybinds,
 }
 
 #[derive(Resource, Debug, Default)]

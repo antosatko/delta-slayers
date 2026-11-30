@@ -1,7 +1,5 @@
 use bevy::{prelude::*, ui_widgets::Activate};
-use delta_slayers_ui::{
-    CarbonButtonTone, WindowSize, WindowSpec, action_button, muted_text, section_header,
-};
+use delta_slayers_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button, section_header};
 
 use crate::{
     app::state::AppState, gameplay::player::PlayerSettings, ui::components::PlayerSettingControl,
@@ -24,10 +22,15 @@ pub(in crate::ui) fn scene() -> impl SceneList {
 fn settings_screen() -> impl Scene {
     let defaults = PlayerSettings::default();
 
-    let spec = WindowSpec::new("Settings", WindowSize::Medium).closable(None);
+    let spec = WindowSpec::new("Settings", WindowSize::Medium)
+        .with_help("Settings", "Changes apply immediately.")
+        .closable();
     bsn! {
-        @app_window(AppState::Settings, spec, bsn_list! {
-            @muted_text("Changes apply immediately.", 12.0)
+        @app_window(AppState::Settings, AppState::MainMenu, spec, bsn_list! {
+            @action_button("Keybinds", CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut next: ResMut<NextState<AppState>>| {
+                next.set(AppState::Keybinds);
+            })
             --
             @action_button("Restore defaults", CarbonButtonTone::Ghost)
             on(|_activate: On<Activate>, mut settings: ResMut<PlayerSettings>| {
@@ -38,7 +41,7 @@ fn settings_screen() -> impl Scene {
             --
             @player_setting_control(
                 "Pan sensitivity",
-                "Middle-mouse drag speed.",
+                "Camera pan drag speed.",
                 PlayerSettingControl::PanSensitivity,
                 defaults.camera_pan_sensitivity,
                 0.0002,

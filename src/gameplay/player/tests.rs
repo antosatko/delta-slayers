@@ -69,8 +69,8 @@ fn wasd_and_arrow_keys_move_in_the_same_direction() {
     arrows.press(KeyCode::ArrowUp);
 
     let camera_forward = Vec3::NEG_Z;
-    let wasd_direction = keyboard_movement_direction(&wasd, camera_forward).unwrap();
-    let arrow_direction = keyboard_movement_direction(&arrows, camera_forward).unwrap();
+    let wasd_direction = direction_from_keys(&wasd, camera_forward).unwrap();
+    let arrow_direction = direction_from_keys(&arrows, camera_forward).unwrap();
 
     assert!(wasd_direction.abs_diff_eq(camera_forward, 1e-6));
     assert!(wasd_direction.abs_diff_eq(arrow_direction, 1e-6));
@@ -82,7 +82,7 @@ fn keyboard_diagonal_movement_is_normalized() {
     input.press(KeyCode::KeyW);
     input.press(KeyCode::KeyD);
 
-    let direction = keyboard_movement_direction(&input, Vec3::NEG_Z).unwrap();
+    let direction = direction_from_keys(&input, Vec3::NEG_Z).unwrap();
 
     assert!((direction.length() - 1.0).abs() < 1e-6);
     assert!(direction.x > 0.0);
@@ -95,7 +95,7 @@ fn keyboard_movement_uses_camera_heading() {
     input.press(KeyCode::KeyW);
 
     let camera_forward = Vec3::X;
-    let direction = keyboard_movement_direction(&input, camera_forward).unwrap();
+    let direction = direction_from_keys(&input, camera_forward).unwrap();
 
     assert!(direction.abs_diff_eq(Vec3::X, 1e-6));
 }
@@ -108,8 +108,8 @@ fn camera_relative_left_and_right_follow_camera_basis() {
     right.press(KeyCode::KeyD);
 
     let camera_forward = Vec3::X;
-    let left_direction = keyboard_movement_direction(&left, camera_forward).unwrap();
-    let right_direction = keyboard_movement_direction(&right, camera_forward).unwrap();
+    let left_direction = direction_from_keys(&left, camera_forward).unwrap();
+    let right_direction = direction_from_keys(&right, camera_forward).unwrap();
 
     assert!(left_direction.abs_diff_eq(Vec3::NEG_Z, 1e-6));
     assert!(right_direction.abs_diff_eq(Vec3::Z, 1e-6));
@@ -121,7 +121,7 @@ fn opposing_keyboard_directions_cancel_out() {
     input.press(KeyCode::KeyW);
     input.press(KeyCode::ArrowDown);
 
-    assert!(keyboard_movement_direction(&input, Vec3::NEG_Z).is_none());
+    assert!(direction_from_keys(&input, Vec3::NEG_Z).is_none());
 }
 
 fn move_against_test_blockers(start: Vec3, delta: Vec3, blockers: &[GlobalTransform]) -> Vec3 {
@@ -286,4 +286,14 @@ fn camera_adjustments_stay_within_their_limits() {
         camera_pitch_after_scroll(CAMERA_MAX_PITCH, 10.0, 0.02),
         CAMERA_MAX_PITCH
     );
+}
+
+/// Movement direction for raw key state under the default bindings.
+fn direction_from_keys(keys: &ButtonInput<KeyCode>, camera_forward: Vec3) -> Option<Vec3> {
+    let keybinds = crate::gameplay::controls::Keybinds::default();
+    let mouse = ButtonInput::<MouseButton>::default();
+    keyboard_movement_direction(
+        |action| keybinds.pressed_in(action, keys, &mouse),
+        camera_forward,
+    )
 }

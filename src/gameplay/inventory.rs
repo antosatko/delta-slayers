@@ -245,6 +245,12 @@ impl InventoryModel {
         (index < self.items.len()).then(|| self.items.remove(index))
     }
 
+    /// Removes the carried item instance with `id`, if any.
+    pub fn leave_item(&mut self, id: u64) -> Option<ItemInstance> {
+        let index = self.items.iter().position(|item| item.id == id)?;
+        self.leave_item_at(index)
+    }
+
     /// Removes the most recently acquired instance of `kind`, if any.
     pub fn leave_item_of_kind(&mut self, kind: ItemKind) -> Option<ItemInstance> {
         let index = self.items.iter().rposition(|item| item.kind == kind)?;

@@ -10,6 +10,7 @@ use crate::{
 
 use super::collision::PLAYER_COLLIDER_RADIUS;
 use super::{GameplayCamera, Player, PlayerSettings};
+use crate::gameplay::controls::{ActionInput, InputAction};
 
 const MOVE_TARGET_HOLD_DELAY: f32 = 0.3;
 const MOVE_TARGET_REFRESH_INTERVAL: f32 = 0.1;
@@ -177,7 +178,7 @@ pub(in crate::gameplay) fn move_player_to_target(
     navmesh: Res<ActiveNavMesh>,
     mut target: ResMut<MovementTarget>,
     settings: Res<PlayerSettings>,
-    input: Res<ButtonInput<KeyCode>>,
+    input: ActionInput,
     mouse_input: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
     inventory: Res<InventoryModel>,
@@ -192,7 +193,7 @@ pub(in crate::gameplay) fn move_player_to_target(
         return;
     }
 
-    let sprinting = input.pressed(KeyCode::ShiftLeft) || input.pressed(KeyCode::ShiftRight);
+    let sprinting = input.pressed(InputAction::Sprint);
     let speed = if sprinting {
         settings.sprint_speed
     } else {
@@ -205,7 +206,10 @@ pub(in crate::gameplay) fn move_player_to_target(
     let step = speed * delta_secs;
 
     let keyboard_direction = camera.iter().next().and_then(|camera_transform| {
-        keyboard_movement_direction(&input, camera_transform.forward().as_vec3())
+        keyboard_movement_direction(
+            |action| input.pressed(action),
+            camera_transform.forward().as_vec3(),
+        )
     });
     let click_move_active = keyboard_direction.is_none() && !target.path.is_empty();
 
@@ -277,14 +281,15 @@ fn should_cancel_stalled_click_path(
 /// through a thin authored wall. Overlapping steps are corrected to the wall
 /// surface, preserving tangential movement so the player can slide along it.
 
+/// Camera-relative movement from the held movement actions.
 pub(in crate::gameplay) fn keyboard_movement_direction(
-    input: &ButtonInput<KeyCode>,
+    pressed: impl Fn(InputAction) -> bool,
     camera_forward: Vec3,
 ) -> Option<Vec3> {
-    let left = input.pressed(KeyCode::KeyA) || input.pressed(KeyCode::ArrowLeft);
-    let right = input.pressed(KeyCode::KeyD) || input.pressed(KeyCode::ArrowRight);
-    let forward = input.pressed(KeyCode::KeyW) || input.pressed(KeyCode::ArrowUp);
-    let backward = input.pressed(KeyCode::KeyS) || input.pressed(KeyCode::ArrowDown);
+    let left = pressed(InputAction::MoveLeft);
+    let right = pressed(InputAction::MoveRight);
+    let forward = pressed(InputAction::MoveForward);
+    let backward = pressed(InputAction::MoveBackward);
 
     let local_direction = Vec3::new(
         (right as i8 - left as i8) as f32,
@@ -342,7 +347,15 @@ mod tests {
         input.press(KeyCode::KeyW);
 
         assert!(target.destination().is_none());
-        assert!(keyboard_movement_direction(&input, Vec3::NEG_Z).is_some());
+        let keybinds = crate::gameplay::controls::Keybinds::default();
+        let mouse = ButtonInput::<MouseButton>::default();
+        assert!(
+            keyboard_movement_direction(
+                |action| keybinds.pressed_in(action, &input, &mouse),
+                Vec3::NEG_Z
+            )
+            .is_some()
+        );
         assert!(!target.should_update_from_cursor(true, false, 1.0, false));
     }
 }

@@ -1,8 +1,10 @@
 pub(super) mod gameplay;
+pub(super) mod keybinds;
 pub(super) mod loading;
 pub(super) mod menu;
 pub(super) mod notifications;
 pub(super) mod placeholders;
+pub(super) mod reference;
 pub(super) mod settings;
 pub(super) mod shop;
 pub(super) mod window;

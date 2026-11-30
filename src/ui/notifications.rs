@@ -1,32 +1,40 @@
 use std::collections::VecDeque;
 
 use bevy::{picking::hover::Hovered, prelude::*};
-use delta_slayers_ui::{CarbonStatus, CarbonToast};
+use delta_slayers_ui::{CarbonInline, CarbonRichText, CarbonStatus, CarbonToast};
 
-use crate::gameplay::{
-    notifications::{FastTravelBlock, GameNotice},
-    shop::ShopResult,
+use crate::{
+    gameplay::{
+        inventory::ResourceKind,
+        notifications::{FastTravelBlock, GameNotice},
+        shop::ShopResult,
+    },
+    ui::{inventory::resource_inline, shop::good_inline},
 };
 
 /// Number of toast slots authored in the gameplay scene.
 pub(super) const NOTIFICATION_SLOTS: usize = 3;
 const NOTIFICATION_SECONDS: f32 = 3.5;
+/// Word slots per toast; sized for the longest notice plus a repeat count.
+pub(super) const NOTIFICATION_WORD_SLOTS: usize = 18;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Toast {
     pub(super) status: CarbonStatus,
-    pub(super) text: String,
+    pub(super) text: CarbonRichText,
     pub(super) repeats: u32,
     pub(super) remaining_seconds: f32,
 }
 
 impl Toast {
-    fn label(&self) -> String {
+    fn label(&self) -> CarbonRichText {
+        let mut label = self.text.clone();
         if self.repeats > 1 {
-            format!("{} (×{})", self.text, self.repeats)
-        } else {
-            self.text.clone()
+            label
+                .0
+                .push(CarbonInline::text(format!(" (×{})", self.repeats)));
         }
+        label
     }
 }
 
@@ -74,51 +82,90 @@ impl NotificationViewModel {
     }
 }
 
-/// Player-facing wording and status for each gameplay notice.
-fn describe(notice: GameNotice) -> (CarbonStatus, String) {
+/// Plain text segment.
+fn text(value: impl Into<String>) -> CarbonInline {
+    CarbonInline::text(value)
+}
+
+/// Player-facing wording and status for each gameplay notice. Resources are
+/// highlighted terms, and gold amounts use the coin icon.
+fn describe(notice: GameNotice) -> (CarbonStatus, CarbonRichText) {
     use CarbonStatus::{Neutral, Positive, Warning};
-    match notice {
+    let gold = || resource_inline(ResourceKind::Gold);
+    let (status, line) = match notice {
         GameNotice::Shop(result) => match result {
             ShopResult::Bought { good, price } => (
                 Positive,
-                format!("Bought 1 {} for {} gold.", good.name(), price),
+                vec![
+                    text("Bought 1 "),
+                    good_inline(good),
+                    text(format!(" for {price} ")),
+                    gold(),
+                    text("."),
+                ],
             ),
             ShopResult::Sold { good, price } => (
                 Positive,
-                format!("Sold 1 {} for {} gold.", good.name(), price),
+                vec![
+                    text("Sold 1 "),
+                    good_inline(good),
+                    text(format!(" for {price} ")),
+                    gold(),
+                    text("."),
+                ],
             ),
             ShopResult::NotEnoughGold { good, price } => (
                 Warning,
-                format!("Not enough gold: {} costs {}.", good.name(), price),
+                vec![
+                    text("Not enough "),
+                    gold(),
+                    text(": "),
+                    good_inline(good),
+                    text(format!(" costs {price} ")),
+                    gold(),
+                    text("."),
+                ],
             ),
-            ShopResult::OutOfStock(good) => (Warning, format!("{} is sold out.", good.name())),
-            ShopResult::NothingToSell(good) => {
-                (Warning, format!("You have no {} to sell.", good.name()))
+            ShopResult::OutOfStock(good) => {
+                (Warning, vec![good_inline(good), text(" is sold out.")])
             }
-            ShopResult::UnknownOffer => (Warning, "That offer is no longer available.".to_owned()),
-            ShopResult::NotAtShop => (Warning, "Step inside the shop to trade.".to_owned()),
+            ShopResult::NothingToSell(good) => (
+                Warning,
+                vec![text("You have no "), good_inline(good), text(" to sell.")],
+            ),
+            ShopResult::UnknownOffer => (Warning, vec![text("That offer is no longer available.")]),
+            ShopResult::NotAtShop => (Warning, vec![text("Step inside the shop to trade.")]),
         },
-        GameNotice::PickedUp(kind) => (Positive, format!("Picked up 1 {}.", kind.name())),
+        GameNotice::PickedUp(kind) => (
+            Positive,
+            vec![text("Picked up 1 "), resource_inline(kind), text(".")],
+        ),
         GameNotice::PickupInventoryFull(kind) => (
             Warning,
-            format!("Too heavy to pick up {}. Make room first.", kind.name()),
+            vec![
+                text("Too heavy to pick up "),
+                resource_inline(kind),
+                text(". Make room first."),
+            ],
         ),
-        GameNotice::PickupOnCooldown => (Neutral, "Nothing to gather yet.".to_owned()),
+        GameNotice::PickupOnCooldown => (Neutral, vec![text("Nothing to gather yet.")]),
         GameNotice::OverCapacity => (
             CarbonStatus::Danger,
-            "Over capacity: you cannot move or travel until you drop or sell something.".to_owned(),
+            vec![text(
+                "Over capacity: you cannot move or travel until you drop or sell something.",
+            )],
         ),
-        GameNotice::CapacityRestored => (Positive, "Within capacity again.".to_owned()),
+        GameNotice::CapacityRestored => (Positive, vec![text("Within capacity again.")]),
         GameNotice::FastTravelBlocked(reason) => (
             Warning,
-            match reason {
+            vec![text(match reason {
                 FastTravelBlock::OverCapacity => "Too heavy to fast travel.",
                 FastTravelBlock::InExplorationMap => "Return to town before fast travelling.",
                 FastTravelBlock::UnknownDestination => "That destination is not available.",
-            }
-            .to_owned(),
+            })],
         ),
-    }
+    };
+    (status, CarbonRichText(line))
 }
 
 /// Toast slot root; slot 0 shows the newest notice.
@@ -159,7 +206,7 @@ pub(super) fn collect_notifications(
 pub(super) fn notification_projection(
     view_model: Res<NotificationViewModel>,
     mut slots: Query<(&NotificationSlot, &mut Visibility, &mut CarbonToast)>,
-    mut texts: Query<(&NotificationText, &mut Text)>,
+    mut texts: Query<(&NotificationText, &mut CarbonRichText)>,
 ) {
     if !view_model.is_changed() {
         return;
@@ -182,8 +229,8 @@ pub(super) fn notification_projection(
     for (slot, mut text) in &mut texts {
         if let Some(entry) = view_model.toasts.get(slot.0) {
             let label = entry.label();
-            if text.0 != label {
-                text.0 = label;
+            if *text != label {
+                *text = label;
             }
         }
     }
@@ -212,7 +259,10 @@ mod tests {
         view_model.push(GameNotice::CapacityRestored);
 
         assert_eq!(view_model.toasts.len(), NOTIFICATION_SLOTS);
-        assert_eq!(view_model.toasts[0].text, "Within capacity again.");
+        assert_eq!(
+            view_model.toasts[0].text.plain_text(),
+            "Within capacity again."
+        );
     }
 
     #[test]
@@ -224,7 +274,10 @@ mod tests {
 
         assert_eq!(view_model.toasts.len(), 1);
         assert_eq!(view_model.toasts[0].repeats, 2);
-        assert_eq!(view_model.toasts[0].label(), "Nothing to gather yet. (×2)");
+        assert_eq!(
+            view_model.toasts[0].label().plain_text(),
+            "Nothing to gather yet. (×2)"
+        );
         assert_eq!(view_model.toasts[0].remaining_seconds, NOTIFICATION_SECONDS);
     }
 
@@ -246,9 +299,26 @@ mod tests {
         // Slot 0 (the newest) is hovered; slot 1 expires.
         view_model.tick(NOTIFICATION_SECONDS + 0.1, &[0]);
         assert_eq!(view_model.toasts.len(), 1);
-        assert!(view_model.toasts[0].text.starts_with("Over capacity"));
+        assert!(
+            view_model.toasts[0]
+                .text
+                .plain_text()
+                .starts_with("Over capacity")
+        );
 
         view_model.dismiss(0);
         assert!(view_model.toasts.is_empty());
+    }
+
+    #[test]
+    fn gold_amounts_use_the_coin_term() {
+        let (_, line) = describe(GameNotice::Shop(ShopResult::Sold {
+            good: crate::gameplay::shop::ShopGood::Resource(ResourceKind::Wood),
+            price: 3,
+        }));
+
+        assert_eq!(line.plain_text(), "Sold 1 Wood for 3 Gold.");
+        assert_eq!(line.0[1], resource_inline(ResourceKind::Wood));
+        assert_eq!(line.0[3], resource_inline(ResourceKind::Gold));
     }
 }

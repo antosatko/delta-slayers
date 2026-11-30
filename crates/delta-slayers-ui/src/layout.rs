@@ -8,7 +8,12 @@
 //! their root markers, lifetime components, and initial `Visibility` to the
 //! returned scene.
 
-use bevy::{prelude::*, ui::RelativeCursorPosition, ui_widgets::Activate};
+use bevy::{
+    input_focus::tab_navigation::{TabGroup, TabIndex},
+    prelude::*,
+    ui::RelativeCursorPosition,
+    ui_widgets::Activate,
+};
 
 use crate::{
     CarbonButtonTone, CarbonTheme, action_button,
@@ -36,8 +41,6 @@ pub struct WindowSpec {
     pub help: Option<(&'static str, &'static str)>,
     /// Whether the title bar shows a Close button.
     pub closable: bool,
-    /// Keyboard shortcut and label shown beside Close, such as ("ESC", "Close").
-    pub close_hint: Option<(&'static str, &'static str)>,
 }
 
 impl WindowSpec {
@@ -48,7 +51,6 @@ impl WindowSpec {
             size,
             help: None,
             closable: false,
-            close_hint: None,
         }
     }
 
@@ -57,10 +59,9 @@ impl WindowSpec {
         self
     }
 
-    /// Adds a Close button and, optionally, the shortcut hint beside it.
-    pub const fn closable(mut self, hint: Option<(&'static str, &'static str)>) -> Self {
+    /// Adds a Close button to the title bar.
+    pub const fn closable(mut self) -> Self {
         self.closable = true;
-        self.close_hint = hint;
         self
     }
 }
@@ -98,7 +99,7 @@ pub fn overlay_backdrop(z_index: i32) -> impl Scene {
 }
 
 /// The Carbon window. Its title bar holds the title and, at the top right, the
-/// close hint, help card, and Close button; dragging the title bar moves the
+/// "?" help and Close button; dragging the title bar moves the
 /// window. `contents` are stacked in a scrolling column below it.
 pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl Scene {
     let (width, height, max_width, max_height) = match spec.size {
@@ -109,6 +110,8 @@ pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl 
     bsn! {
         @overlay_backdrop(z_index)
         CarbonWindow
+        // Tab and the arrow keys stay inside the window.
+        TabGroup { order: 0, modal: true }
         Children [
             Node {
                 width,
@@ -150,9 +153,6 @@ pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl 
 /// Title row and drag handle of `window`.
 fn window_title_bar(spec: WindowSpec) -> impl Scene {
     let title = spec.title;
-    let hint = spec
-        .close_hint
-        .map(|(key, label)| vec![key_hint(key, label)]);
     let help = spec
         .help
         .map(|(title, description)| vec![help_affordance(title, description)]);
@@ -171,10 +171,9 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
         CarbonDragHandle
         Children [
             Text(title)
-            Node {
-                min_width: px(0),
-                flex_shrink: 1.0,
-            }
+            // Titles are one line. A wrapping title is measured as one word per
+            // line and reserves that height even when it fits.
+            TextLayout { linebreak: LineBreak::NoWrap }
             TextFont { font_size: px(24) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             --
@@ -182,8 +181,6 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
                 flex_grow: 1.0,
                 min_width: px(0),
             }
-            --
-            {hint}
             --
             {help}
             --
@@ -195,6 +192,8 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
 fn close_button() -> impl Scene {
     bsn! {
         @action_button("Close", CarbonButtonTone::Secondary)
+        // After the window's content in tab order, so focus starts there.
+        TabIndex(1)
         on(|activate: On<Activate>,
             mut commands: Commands,
             parents: Query<&ChildOf>,

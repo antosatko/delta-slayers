@@ -70,6 +70,9 @@ Icons are used only where they carry the information:
 
 - Buttons, section titles, and stat bars are text only. Their labels already
   say what they do or show, so an icon would be decoration.
+- Resource cells (`resource_cell`, `resource_trade_cell`) lead with a small
+  icon in the resource's highlight colour; resources are always compact cells,
+  never tiles, so they stay distinct from items.
 - Tiles for goods without artwork (`item_tile`, `item_icon_card`) and gear
   slots draw their icon as a large, low-contrast watermark behind the name, so
   the tile is recognisable at a glance while the text stays readable.
@@ -79,7 +82,9 @@ Icons are used only where they carry the information:
 generated from the vector source `hud-icons.svg` by
 `tools/build_icon_atlas.py`. To add an icon, add a `<symbol>` to the SVG, append
 it to the script's `SYMBOLS` list, add the `CarbonIcon` variant and its cell in
-`atlas_rect`, then rerun the script (it needs the `resvg` CLI).
+`atlas_rect`, then rerun the script. It uses the `resvg` CLI, or librsvg through
+PyGObject when resvg is not installed. The coin glyph is a thick,
+angled coin with a reeded edge so it reads as currency even at text size.
 
 ## Components
 
@@ -92,8 +97,10 @@ it to the script's `SYMBOLS` list, add the `CarbonIcon` variant and its cell in
   component; update its selected field to project active-tab styling.
 - section_header, action_button, badge, eyebrow_text, muted_text, and
   key_hint provide common hierarchy, helper copy, and keyboard affordances.
+- Titles (page_title, page_header, window) are single-line text: a wrapping
+  title is measured as one word per line and reserves that height.
 - window is the one window shell: backdrop, sized frame (WindowSize), title bar
-  from WindowSpec (title, then optional close hint, help_affordance card, and
+  from WindowSpec (title, then the optional help_affordance "?" and
   Close button at the top right), title-bar dragging, and a scrolling content
   column. Close triggers WindowCloseRequested on the window root (CarbonWindow);
   the owner observes it and decides what closing means. Windows own no
@@ -109,8 +116,15 @@ it to the script's `SYMBOLS` list, add the `CarbonIcon` variant and its cell in
   item_art_card and item_icon_card are the passive art and icon tiles with a
   caller-supplied caption, so a projection system can keep it current.
   tile_grid wraps tiles; tile_with_actions stacks buttons under a tile.
+  resource_cell is the compact cell for a stackable resource (icon, coloured
+  name, value); resource_trade_cell adds a price line and actions below the
+  name. resource_grid lays cells out in a fixed number of equal columns.
   equipment_slot provides a caption-free placeholder, while gear_slot creates
-  labelled square equipment positions for character gear grids.
+  labelled square equipment positions for character gear grids. paper_doll
+  draws a full-body portrait and places paper_doll_slots over the body parts
+  they equip. Slots are square, translucent 50 px (PAPER_DOLL_SLOT_SIZE) tiles with
+  the item tiles' surface and corners, centred on positions in the doll's
+  coordinates.
   Each tile exposes CarbonSelection so a screen can change its selected
   appearance without rebuilding the scene.
 - notification_stack places fixed toast slots in the bottom-right corner,
@@ -118,8 +132,39 @@ it to the script's `SYMBOLS` list, add the `CarbonIcon` variant and its cell in
   recolour a toast's accent; a hovered toast is highlighted. Each toast has
   Hovered (to hold it open) and receives PointerClick (to dismiss it); the
   screen's projection system owns its text and Visibility.
-- reference_term opens a contextual information card after a 600 ms hover
-  dwell.
+- reference_card is the one shared reference card from the UI design: spawn
+  it once. CarbonReferenceTrigger on any node opens it after a 600 ms hover
+  dwell; it stays open while the pointer is on the trigger or card. Terms in
+  rich_text, tip_marker, and reference_term also pin it on click. Entries
+  (CarbonReference: title, category, icon, paragraphs with links, facts,
+  related) nest: links navigate inside the card with Back and Escape.
+  CarbonReferenceCard::is_open lets a game leave Escape and right-click to an
+  open card. tip_marker and section_header_with_tip replace captions with a
+  small "?" trigger; help_affordance (the window "?") is a hover-only
+  trigger.
+- rich_text is a wrapping line of words and highlighted terms (CarbonTerm:
+  a coloured word, or a tinted icon alone), filled from its CarbonRichText
+  component. A term with a reference opens the reference card.
+  CarbonHighlight picks the term colour (accent, or the gold, wood, and
+  stone theme tokens).
+
+Keyboard navigation: every `window` is a modal tab group, so Tab and
+Shift+Tab cycle its controls; the arrow keys move to the nearest control in
+that direction while a button, checkbox, or "?" is focused; Enter and Space
+activate it; and the focused control shows a Feathers focus outline. Focus
+follows the topmost visible window (title-bar controls have tab index 1, so
+content comes first) and is cleared when no window is open. Focusing a "?"
+opens its reference card. Set `CarbonNavigation::enabled` to false to switch
+arrow navigation and automatic focus off, for example while capturing a key.
+Give new focusable widgets a `TabIndex` and a `FocusIndicator`.
+
+Cursors follow what a pointer press would do, using Bevy's `EntityCursor`
+(installed by FeathersPlugins): Feathers controls set their own; Carbon gives
+clickable terms and links, card buttons, selectable tiles, and toasts the
+pointer; "?" help and tip markers the help cursor; and window title bars the
+grab cursor, switching to grabbing while a window is dragged. Plain text and
+passive tiles keep the default arrow. Give new interactive widgets an
+`EntityCursor` that matches their action.
 
 All hierarchies are BSN scenes. Plugin systems only project interaction state
 into existing components; they do not spawn or rebuild UI trees.
@@ -134,9 +179,18 @@ Run the component catalogue from the workspace root:
 cargo run -p delta-slayers-ui --example carbon_showcase
 ```
 
-The example includes working tab navigation, selectable inventory items,
-updated item details, and visible use/drop feedback. Its responsive content
-columns wrap when the window becomes too narrow for a side-by-side layout.
-The game uses the same widgets for its inventory, equipment placeholders,
-fast-travel choices, zone panels, modal overlays, loading screen, and
-application placeholder screens.
+It loads the game's assets (`../../assets` from this crate) and has four
+tabs with working interactions:
+
+- Inventory: the paper doll over the portrait, resource cells (with a
+  placeholder) that open reference cards, selectable tiles, stat bars, badges.
+- Trade: balance and prices as rich text with the coin term, compact resource
+  trade cells, and item art tiles; buying and selling update the balance.
+- Reference cards: a reading panel whose terms open nested reference entries
+  (links, Related, Back, Escape), tip markers, and a reference term.
+- Windows & toasts: a draggable window with help and Close, and toasts of each
+  status that hold while hovered and dismiss on click.
+
+Cursors change with each element's action. Columns wrap when the window is too
+narrow. The game uses the same widgets for its inventory, shop, settings,
+menus, and toasts.

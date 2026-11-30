@@ -1,4 +1,5 @@
 mod billboard;
+pub mod controls;
 mod environment;
 pub(crate) mod exploration;
 mod npc;
@@ -85,6 +86,9 @@ impl Plugin for GameplayPlugin {
         .init_resource::<GameStartMode>()
         .init_resource::<player::MovementTarget>()
         .init_resource::<player::PlayerSettings>()
+        .init_resource::<controls::Keybinds>()
+        .add_systems(Startup, controls::load_keybinds)
+        .add_systems(Last, controls::save_keybinds)
         .add_systems(Startup, environment::load_assets)
         .add_systems(Update, environment::collect_assets)
         // Navmesh sources need final world-space transforms.

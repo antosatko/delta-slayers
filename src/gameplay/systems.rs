@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::{
     app::state::AppState,
+    gameplay::controls::{ActionInput, InputAction},
     gameplay::{
         exploration::{ActiveExplorationMap, ExplorationSession},
         inventory::InventoryModel,
@@ -94,7 +95,7 @@ mod tests {
 }
 
 pub(super) fn return_to_menu(
-    keys: Res<ButtonInput<KeyCode>>,
+    input: ActionInput,
     mut next_state: ResMut<NextState<AppState>>,
     mut ui_state: ResMut<UiStack>,
     player_query: Query<(&Transform, &Player)>,
@@ -102,7 +103,7 @@ pub(super) fn return_to_menu(
     exploration: Res<ExplorationSession>,
     inventory: Res<InventoryModel>,
 ) {
-    if !keys.just_pressed(KeyCode::Backspace) {
+    if !input.just_pressed(InputAction::SaveAndQuit) {
         return;
     }
 

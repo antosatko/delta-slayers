@@ -1,19 +1,25 @@
 use bevy::{
     app::Propagate,
+    feathers::focus::FocusIndicator,
     feathers::{
         controls::{ButtonVariant, FeathersButton},
         display::caption,
         theme::{SurfaceLevel, ThemeBackgroundColor, ThemeContext},
         tokens,
     },
+    input_focus::tab_navigation::TabIndex,
+    picking::cursor::EntityCursor,
     picking::hover::Hovered,
     prelude::*,
     ui_widgets::Button,
+    window::SystemCursorIcon,
 };
 
 use crate::{
-    CarbonButtonTone, CarbonSelection, CarbonStatus, CarbonTheme,
-    theme::{CarbonButtonStyle, CarbonHoverCard, CarbonHoverDelay, CarbonTab},
+    CarbonButtonTone, CarbonHighlight, CarbonReference, CarbonReferenceTrigger, CarbonSelection,
+    CarbonStatus, CarbonTheme,
+    reference::{ReferenceLink, reference_click},
+    theme::{CarbonButtonStyle, CarbonTab},
 };
 
 pub const CARBON_ICON_ATLAS_PATH: &str = "ui/icons/hud-icons.png";
@@ -55,6 +61,16 @@ pub enum CarbonIcon {
     Quest,
     Wood,
     Stone,
+    Helmet,
+    Amulet,
+    Pauldrons,
+    Cuirass,
+    /// Gauntlet for the character's left hand (thumb pointing right on screen).
+    GauntletLeft,
+    /// Gauntlet for the character's right hand (thumb pointing left on screen).
+    GauntletRight,
+    Greaves,
+    Boots,
 }
 
 impl CarbonIcon {
@@ -90,6 +106,14 @@ impl CarbonIcon {
             Self::Compass => 26,
             Self::Wood => 27,
             Self::Stone => 28,
+            Self::Helmet => 29,
+            Self::Amulet => 30,
+            Self::Pauldrons => 31,
+            Self::Cuirass => 32,
+            Self::GauntletLeft => 33,
+            Self::GauntletRight => 34,
+            Self::Greaves => 35,
+            Self::Boots => 36,
         };
 
         let column = cell % CARBON_ICON_ATLAS_COLUMNS;
@@ -106,10 +130,14 @@ impl CarbonIcon {
 }
 
 #[derive(Clone, Copy)]
-enum GlyphTone {
+pub(crate) enum GlyphTone {
     /// Large, low-contrast glyph drawn behind a tile's text. The flag marks a
     /// selected tile, which uses the accent colour.
     Watermark(bool),
+    /// Full-strength glyph in a highlight colour, such as a resource icon.
+    Highlight(CarbonHighlight),
+    /// Quiet control glyph, such as the reference card's Back and Close.
+    Muted,
 }
 
 /// Full-window layout root with the Carbon page surface.
@@ -160,10 +188,9 @@ pub fn page_title(title: &'static str) -> impl Scene {
         }
         Children [
             Text(title)
-            Node {
-                min_width: px(0),
-                flex_shrink: 1.0,
-            }
+            // Titles are one line. A wrapping title is measured as one word per
+            // line and reserves that height even when it fits.
+            TextLayout { linebreak: LineBreak::NoWrap }
             TextFont { font_size: px(28) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
@@ -195,10 +222,9 @@ pub fn page_header(
             }
             Children [
                 Text(title)
-                Node {
-                    min_width: px(0),
-                    flex_shrink: 1.0,
-                }
+                // Titles are one line. A wrapping title is measured as one word per
+                // line and reserves that height even when it fits.
+                TextLayout { linebreak: LineBreak::NoWrap }
                 TextFont { font_size: px(28) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
@@ -215,11 +241,17 @@ pub fn page_header(
 
 /// Round "?" control that shows a help card after a short hover dwell.
 pub fn help_affordance(help_title: &'static str, help_description: &'static str) -> impl Scene {
+    // Screen help is hover-only, as in the design: clicks stay with the window.
+    let guide = Some(CarbonReference::guide(help_title, help_description));
     bsn! {
         Button
         Hovered(false)
         CarbonButtonStyle { tone: CarbonButtonTone::Secondary, selected: false }
-        CarbonHoverDelay { delay_seconds: 0.6, elapsed_seconds: 0.0 }
+        CarbonReferenceTrigger(guide)
+        // Title-bar controls come after the window's content in tab order.
+        TabIndex(1)
+        FocusIndicator
+        EntityCursor::System(SystemCursorIcon::Help)
         Node {
             width: px(28),
             height: px(28),
@@ -240,34 +272,6 @@ pub fn help_affordance(help_title: &'static str, help_description: &'static str)
             Text("?")
             TextFont { font_size: px(14) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            --
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(34),
-                right: px(0),
-                width: px(300),
-                max_width: Val::Vw(85.0),
-                max_height: Val::Vh(70.0),
-                overflow: Overflow::scroll(),
-                padding: UiRect::all(px(14)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(7),
-                border_radius: BorderRadius::all(px(8)),
-            }
-            Hovered(false)
-            CarbonHoverCard
-            bevy::ui::GlobalZIndex(100)
-            Visibility::Hidden
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_raised)))
-            Children [
-                Text(help_title)
-                TextFont { font_size: px(15) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-                --
-                Text(help_description)
-                TextFont { font_size: px(12) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            ]
         ]
     }
 }
@@ -353,6 +357,12 @@ pub fn eyebrow_text(value: &'static str) -> impl Scene {
 
 /// Keyboard hint with the key separated from its explanation.
 pub fn key_hint(key: &'static str, label: &'static str) -> impl Scene {
+    key_hint_with(bsn! { Text(key) }, label)
+}
+
+/// `key_hint` whose key is a caller-supplied `Text` scene, so a projection
+/// can show the current binding of a rebindable action.
+pub fn key_hint_with(key: impl Scene, label: &'static str) -> impl Scene {
     bsn! {
         Node {
             flex_direction: FlexDirection::Row,
@@ -360,7 +370,25 @@ pub fn key_hint(key: &'static str, label: &'static str) -> impl Scene {
             column_gap: px(8),
         }
         Children [
-            @badge(key, CarbonStatus::Neutral)
+            Node {
+                min_height: px(22),
+                padding: UiRect::axes(px(8), px(3)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(px(5)),
+            }
+            template(|ctx| {
+                let theme = ctx.resource::<CarbonTheme>();
+                Ok(BackgroundColor(theme.status_background(CarbonStatus::Neutral)))
+            })
+            Children [
+                @{key}
+                TextFont { font_size: px(10) }
+                template(|ctx| {
+                    let theme = ctx.resource::<CarbonTheme>();
+                    Ok(TextColor(theme.status_color(CarbonStatus::Neutral)))
+                })
+            ]
             --
             @muted_text(label, 12.0)
         ]
@@ -399,6 +427,28 @@ pub fn item_art_card(
             })
             --
             @tile_caption_strip(label, caption, false)
+        ]
+    }
+}
+
+/// An artwork tile whose content is filled by a projection system, for lists
+/// such as carried items whose entries change at runtime. `art` patches the
+/// image node (add a marker; the projection sets its `ImageNode`), `label`
+/// must provide the name `Text`, and `caption` the caption line.
+pub fn item_art_slot(art: impl Scene, label: impl Scene, caption: impl Scene) -> impl Scene {
+    bsn! {
+        @tile_frame(false)
+        Children [
+            Node {
+                width: percent(100),
+                height: percent(100),
+                min_width: px(0),
+                min_height: px(0),
+            }
+            ImageNode
+            @{art}
+            --
+            @tile_caption_strip_with(label, caption, false)
         ]
     }
 }
@@ -444,6 +494,70 @@ pub fn gear_slot(label: &'static str, icon: CarbonIcon) -> impl Scene {
             --
             Text(label)
             TextFont { font_size: px(10) }
+            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+        ]
+    }
+}
+
+/// Side of a `paper_doll_slot`. Slots are square like item tiles, so an
+/// equipped item's artwork fits them the same way.
+pub const PAPER_DOLL_SLOT_SIZE: f32 = 50.0;
+
+/// Equipment on a character: `image_path` (a full-body portrait) drawn at
+/// `size`, with `slots` from `paper_doll_slot` placed over the body parts they
+/// equip. Slot positions are in the same `size` coordinates. The doll is
+/// centred in its parent.
+pub fn paper_doll(image_path: &'static str, size: Vec2, slots: impl SceneList) -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::Center,
+        }
+        Children [
+            Node {
+                width: px(size.x),
+                height: px(size.y),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
+            }
+            template(move |ctx| {
+                let image = ctx.resource::<AssetServer>().load(image_path);
+                Ok(ImageNode::new(image).with_mode(NodeImageMode::Stretch))
+            })
+            Children [
+                {slots}
+            ]
+        ]
+    }
+}
+
+/// A square, slightly transparent equipment slot centred on `center` (in the
+/// `paper_doll`'s coordinates), so the body part stays visible behind it. It
+/// matches the item tiles' surface and corner radius, with the slot's icon
+/// above a small label.
+pub fn paper_doll_slot(label: &'static str, icon: CarbonIcon, center: Vec2) -> impl Scene {
+    let corner = center - Vec2::splat(PAPER_DOLL_SLOT_SIZE * 0.5);
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(corner.x),
+            top: px(corner.y),
+            width: px(PAPER_DOLL_SLOT_SIZE),
+            height: px(PAPER_DOLL_SLOT_SIZE),
+            overflow: Overflow::clip(),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            row_gap: px(1),
+            border_radius: BorderRadius::all(px(7)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt.with_alpha(0.78))))
+        Children [
+            @carbon_icon(icon, 24.0, GlyphTone::Watermark(false))
+            --
+            Text(label)
+            TextFont { font_size: px(9) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
     }
@@ -563,6 +677,9 @@ fn item_tile_scene(
     bsn! {
         @icon_tile(icon, label, bsn! { Text(quantity) }, selected)
         Button
+        TabIndex(0)
+        FocusIndicator
+        EntityCursor::System(SystemCursorIcon::Pointer)
         Hovered(false)
         CarbonButtonStyle { tone: CarbonButtonTone::Secondary, selected }
         CarbonSelection { selected }
@@ -619,6 +736,15 @@ fn tile_frame(selected: bool) -> impl Scene {
 /// Name and caption overlaid at the bottom of a tile. Icon tiles use a
 /// translucent strip so the watermark shows through behind the text.
 fn tile_caption_strip(label: &'static str, caption: impl Scene, translucent: bool) -> impl Scene {
+    tile_caption_strip_with(bsn! { Text(label) }, caption, translucent)
+}
+
+/// `tile_caption_strip` with a caller-supplied name scene that provides the `Text`.
+fn tile_caption_strip_with(
+    label: impl Scene,
+    caption: impl Scene,
+    translucent: bool,
+) -> impl Scene {
     bsn! {
         Node {
             position_type: PositionType::Absolute,
@@ -637,13 +763,149 @@ fn tile_caption_strip(label: &'static str, caption: impl Scene, translucent: boo
             Ok(BackgroundColor(if translucent { surface.with_alpha(0.72) } else { surface }))
         })
         Children [
-            Text(label)
+            @{label}
             TextFont { font_size: px(11) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             --
             @{caption}
             TextFont { font_size: px(10) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
+        ]
+    }
+}
+
+/// Icon and coloured name that head every resource cell.
+fn resource_heading(
+    icon: CarbonIcon,
+    label: &'static str,
+    highlight: CarbonHighlight,
+) -> impl Scene {
+    bsn! {
+        Node {
+            min_width: px(0),
+            flex_shrink: 1.0,
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+        }
+        Children [
+            @carbon_icon(icon, 22.0, GlyphTone::Highlight(highlight))
+            --
+            Text(label)
+            Node { min_width: px(0) }
+            TextFont { font_size: px(13) }
+            template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().highlight(highlight))))
+        ]
+    }
+}
+
+/// Surface shared by resource cells.
+fn resource_cell_frame() -> impl Scene {
+    bsn! {
+        Node {
+            min_width: px(0),
+            padding: UiRect::axes(px(10), px(8)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Stretch,
+            row_gap: px(6),
+            border_radius: BorderRadius::all(px(6)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
+    }
+}
+
+/// Compact cell for a stackable resource: tinted icon and coloured name, with
+/// `value` (usually the amount) at the end of the line. Resources use these
+/// cells in a `resource_grid` rather than tiles, so they read as counts and
+/// stay visually distinct from individual items, which use artwork tiles.
+/// `value` is a `Text` or `rich_text` line; a plain `Text` gets the cell's font.
+pub fn resource_cell(
+    icon: CarbonIcon,
+    label: &'static str,
+    highlight: CarbonHighlight,
+    value: impl Scene,
+) -> impl Scene {
+    bsn! {
+        @resource_cell_frame()
+        Children [
+            Node {
+                width: percent(100),
+                min_height: px(24),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: px(8),
+            }
+            Children [
+                @resource_heading(icon, label, highlight)
+                --
+                @{value}
+                TextFont { font_size: px(14) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+            ]
+        ]
+    }
+}
+
+/// Compact resource cell for trading, on one line: tinted icon, then the
+/// coloured name above `caption` (a price line), then `actions` such as a Buy
+/// button at the end.
+pub fn resource_trade_cell(
+    icon: CarbonIcon,
+    label: &'static str,
+    highlight: CarbonHighlight,
+    caption: impl Scene,
+    actions: impl SceneList,
+) -> impl Scene {
+    bsn! {
+        Node {
+            min_width: px(0),
+            padding: UiRect::new(px(8), px(5), px(5), px(5)),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(7),
+            border_radius: BorderRadius::all(px(6)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
+        Children [
+            @carbon_icon(icon, 20.0, GlyphTone::Highlight(highlight))
+            --
+            Node {
+                flex_grow: 1.0,
+                min_width: px(0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(1),
+            }
+            Children [
+                Text(label)
+                TextFont { font_size: px(12) }
+                template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().highlight(highlight))))
+                --
+                @{caption}
+                TextFont { font_size: px(11) }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            ]
+            --
+            {actions}
+        ]
+    }
+}
+
+/// Grid of resource cells with `columns` equal columns. Rows are added as the
+/// number of resources grows.
+pub fn resource_grid(columns: u16, cells: impl SceneList) -> impl Scene {
+    let template_columns: Vec<RepeatedGridTrack> = RepeatedGridTrack::flex(columns, 1.0);
+    bsn! {
+        Node {
+            display: Display::Grid,
+            width: percent(100),
+            min_width: px(0),
+            grid_template_columns: template_columns,
+            column_gap: px(6),
+            row_gap: px(6),
+        }
+        Children [
+            {cells}
         ]
     }
 }
@@ -686,60 +948,30 @@ pub fn tile_grid(tiles: impl SceneList) -> impl Scene {
     }
 }
 
-/// Inline linked term with a delayed information card. Moving onto the card
-/// keeps it visible; leaving the trigger resets its dwell timer.
+/// Inline linked term that opens the reference card: after a hover dwell, or
+/// pinned on click.
 pub fn reference_term(
     label: &'static str,
     title: &'static str,
     category: &'static str,
     description: &'static str,
 ) -> impl Scene {
+    let entry = Some(CarbonReference {
+        category,
+        ..CarbonReference::tip(title, description)
+    });
     bsn! {
-        Node {
-            position_type: PositionType::Relative,
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-        }
-        Hovered(false)
-        CarbonHoverDelay { delay_seconds: 0.6, elapsed_seconds: 0.0 }
-        Children [
-            Text(label)
-            TextFont { font_size: px(13) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().accent)))
-            --
-            Node {
-                position_type: PositionType::Absolute,
-                top: percent(100),
-                left: px(0),
-                width: px(320),
-                padding: UiRect::all(px(14)),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(7),
-                border_radius: BorderRadius::all(px(8)),
-            }
-            Hovered(false)
-            CarbonHoverCard
-            bevy::ui::GlobalZIndex(100)
-            Visibility::Hidden
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_raised)))
-            Children [
-                Text(category)
-                TextFont { font_size: px(10) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
-                --
-                Text(title)
-                TextFont { font_size: px(16) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-                --
-                Text(description)
-                TextFont { font_size: px(12) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            ]
-        ]
+        Text(label)
+        TextFont { font_size: px(13) }
+        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().accent)))
+        CarbonReferenceTrigger(entry)
+        ReferenceLink
+        EntityCursor::System(SystemCursorIcon::Pointer)
+        on(reference_click)
     }
 }
 
-fn carbon_icon(icon: CarbonIcon, size: f32, tone: GlyphTone) -> impl Scene {
+pub(crate) fn carbon_icon(icon: CarbonIcon, size: f32, tone: GlyphTone) -> impl Scene {
     let rect = icon.atlas_rect();
 
     bsn! {
@@ -762,6 +994,8 @@ fn carbon_icon(icon: CarbonIcon, size: f32, tone: GlyphTone) -> impl Scene {
                         let base = if selected { theme.accent } else { theme.muted };
                         base.with_alpha(0.45)
                     }
+                    GlyphTone::Highlight(highlight) => theme.highlight(highlight),
+                    GlyphTone::Muted => theme.muted,
                 };
                 let atlas = ctx.resource::<AssetServer>().load(CARBON_ICON_ATLAS_PATH);
                 Ok(ImageNode::new(atlas)

@@ -17,7 +17,7 @@ pub(in crate::ui) fn scene() -> impl SceneList {
 fn main_menu() -> impl Scene {
     let spec = WindowSpec::new("Delta Slayers", WindowSize::Compact);
     bsn! {
-        @app_window(AppState::MainMenu, spec, bsn_list! {
+        @app_window(AppState::MainMenu, AppState::MainMenu, spec, bsn_list! {
             @section_header("Start a journey")
             --
             @start_game_button("Quick Load", GameStartMode::QuickLoad)

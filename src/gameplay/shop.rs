@@ -14,15 +14,6 @@ pub enum ShopGood {
     Item(ItemKind),
 }
 
-impl ShopGood {
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Resource(kind) => kind.name(),
-            Self::Item(kind) => kind.name(),
-        }
-    }
-}
-
 /// A good the merchant sells, priced in Gold, with a finite starting stock.
 #[derive(Clone, Copy, Debug)]
 pub struct BuyOffer {
@@ -116,6 +107,8 @@ pub enum ShopAction {
     Buy(usize),
     /// Sell one unit of `SELL_OFFERS[index]`.
     Sell(usize),
+    /// Sell the carried item instance with this ID at its kind's sell price.
+    SellItem(u64),
 }
 
 /// UI enqueues shop actions here; `apply_shop_request` carries them out.
@@ -146,6 +139,7 @@ impl ShopModel {
         match action {
             ShopAction::Buy(index) => self.buy(index, inventory),
             ShopAction::Sell(index) => sell(index, inventory),
+            ShopAction::SellItem(id) => sell_item(id, inventory),
         }
     }
 
@@ -196,6 +190,32 @@ fn sell(index: usize, inventory: &mut InventoryModel) -> ShopResult {
         good: offer.good,
         price: offer.price,
     }
+}
+
+fn sell_item(id: u64, inventory: &mut InventoryModel) -> ShopResult {
+    let Some(kind) = inventory
+        .items()
+        .iter()
+        .find(|item| item.id == id)
+        .map(|item| item.kind)
+    else {
+        return ShopResult::UnknownOffer;
+    };
+    let good = ShopGood::Item(kind);
+    let Some(price) = sell_price(good) else {
+        return ShopResult::UnknownOffer;
+    };
+    inventory.leave_item(id);
+    inventory.add_resource_manually(ResourceKind::Gold, price);
+    ShopResult::Sold { good, price }
+}
+
+/// What the merchant pays for one unit of `good`, if it buys that good.
+pub fn sell_price(good: ShopGood) -> Option<u32> {
+    SELL_OFFERS
+        .iter()
+        .find(|offer| offer.good == good)
+        .map(|offer| offer.price)
 }
 
 /// Number of units of `good` the player currently carries.
@@ -315,6 +335,41 @@ mod tests {
             ShopResult::OutOfStock(theo)
         );
         assert_eq!(inventory.resource_amount(ResourceKind::Gold), 960);
+    }
+
+    #[test]
+    fn selling_an_item_removes_that_exact_instance() {
+        let mut shop = ShopModel::default();
+        let mut inventory = InventoryModel::default();
+        let first_salad = inventory.items()[2].id;
+        let second_salad = inventory.add_item_manually(ItemKind::Salad);
+
+        let result = shop.apply(ShopAction::SellItem(first_salad), &mut inventory);
+
+        assert_eq!(
+            result,
+            ShopResult::Sold {
+                good: ShopGood::Item(ItemKind::Salad),
+                price: 8
+            }
+        );
+        let ids: Vec<u64> = inventory.items().iter().map(|item| item.id).collect();
+        assert!(!ids.contains(&first_salad));
+        assert!(ids.contains(&second_salad));
+        assert_eq!(inventory.resource_amount(ResourceKind::Gold), 8);
+    }
+
+    #[test]
+    fn selling_an_item_that_is_no_longer_carried_changes_nothing() {
+        let mut shop = ShopModel::default();
+        let mut inventory = InventoryModel::default();
+        let before = inventory.clone();
+
+        assert_eq!(
+            shop.apply(ShopAction::SellItem(999), &mut inventory),
+            ShopResult::UnknownOffer
+        );
+        assert_eq!(inventory, before);
     }
 
     #[test]
