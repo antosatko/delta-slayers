@@ -1,3 +1,5 @@
+//! Axial coordinates, hex layout, and neighbor geometry.
+
 use bevy::prelude::*;
 
 pub(crate) const TILE_RADIUS_METERS: f32 = 6.0;

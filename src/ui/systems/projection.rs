@@ -1,3 +1,5 @@
+//! Visibility, cursor, and minimap projection.
+
 use std::collections::HashMap;
 
 use bevy::{

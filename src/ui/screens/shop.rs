@@ -1,3 +1,5 @@
+//! BSN scene for the shop window: merchant stock, your goods, and trade buttons.
+
 use bevy::{
     feathers::controls::{ButtonVariant, FeathersButton},
     prelude::*,

@@ -1,3 +1,5 @@
+//! UI marker components and UI-only requests.
+
 use bevy::prelude::*;
 
 use crate::{

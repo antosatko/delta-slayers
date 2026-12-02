@@ -1,3 +1,5 @@
+//! Shop ViewModel, label markers, and shop projection.
+
 use bevy::prelude::*;
 use delta_slayers_ui::{
     CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichText, CarbonStatus, CarbonStrings,

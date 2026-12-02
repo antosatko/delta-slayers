@@ -1,3 +1,6 @@
+//! Shared player/NPC sub-stepped collision resolution and the internal
+//! `MovementBlocker` box used by generated maps.
+
 use bevy::prelude::*;
 
 pub(in crate::gameplay) const PLAYER_COLLIDER_RADIUS: f32 = 0.32;

@@ -1,3 +1,5 @@
+//! Movement-path and destination indicators.
+
 use bevy::{camera::visibility::RenderLayers, gizmos::config::GizmoConfigGroup, prelude::*};
 
 use super::{MovementTarget, Player};

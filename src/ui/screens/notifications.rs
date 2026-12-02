@@ -1,3 +1,5 @@
+//! BSN scene for the toast notification slots.
+
 use bevy::{picking::events::PointerClick, prelude::*};
 use delta_slayers_ui::{
     CarbonRichText, CarbonTextTone, notification_stack, notification_toast, rich_text,

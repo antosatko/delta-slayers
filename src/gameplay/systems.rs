@@ -1,3 +1,6 @@
+//! Gameplay actions such as fast travel, and leaving the game (`ExitRequest`:
+//! save, then go to the main menu or quit).
+
 use bevy::{prelude::*, window::WindowCloseRequested};
 
 use crate::{

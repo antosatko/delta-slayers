@@ -1,6 +1,36 @@
 # Agent instructions
 
-Read DESIGN.md before making architectural changes.
+Read DESIGN.md before making architectural changes. It holds the shared
+rules and an index of feature designs in `docs/design/`; open only the topic
+file your task touches.
+
+## Token economy
+
+This file and DESIGN.md load in most sessions, and some agents run on a
+small local model. Keep reading and writing lean:
+
+- Find before reading. List module roles with
+  `grep -rn -m1 "^//!" src crates --include=*.rs`, search with grep, then
+  read only the needed range. Do not read a whole file over ~400 lines
+  unless you edit throughout it.
+- Skip unless the task is about them: `Cargo.lock`, `target/`, binary
+  assets, `designs/` (HTML/CSS mockups), translation files
+  (`assets/strings/de.json`, `assets/strings/sources/`), and `tests.rs`
+  files when changing non-test code.
+- Keep output short: `cargo check --message-format short`, `cargo test -q`,
+  and pipe long logs through `tail`.
+- One fact, one place. A module's role lives in its `//!` header only.
+  Blender authoring lives in `assets/worlds/README.md` and string authoring in
+  `assets/strings/README.md`; other docs link there instead of repeating it.
+- AGENTS.md and DESIGN.md hold rules, not feature walkthroughs. Put feature
+  designs in `docs/design/<topic>.md`, keep each file under ~15 KB, and add
+  new topics to the DESIGN.md index.
+- Doc updates describe current behaviour in a few sentences. No changelogs or
+  history (git keeps that) and no restating code.
+- Keep source files under ~600 lines; split by responsibility into
+  submodules the way `player/` and `navmesh/` are. Put test modules over
+  ~100 lines in a sibling `tests.rs` (`#[cfg(test)] mod tests;`).
+- Start every new `.rs` file with a one-line `//!` stating what it owns.
 
 ## Project constraints
 
@@ -84,7 +114,8 @@ Read DESIGN.md before making architectural changes.
   they reuse the existing build instead of compiling a fresh dependency tree.
   Delete such demos when done.
 - Keep comments factual and useful.
-- Update DESIGN.md when architecture or conventions change.
+- Update DESIGN.md when architecture or conventions change, and the matching
+  `docs/design/` file when a feature's design changes.
 
 ## Verification
 

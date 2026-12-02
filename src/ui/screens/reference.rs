@@ -1,3 +1,5 @@
+//! Spawns the one shared reference card at startup.
+
 use bevy::prelude::*;
 use delta_slayers_ui::reference_card;
 

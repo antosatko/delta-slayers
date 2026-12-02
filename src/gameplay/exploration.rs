@@ -1,3 +1,5 @@
+//! Exploration domain data and stable module façade.
+
 use bevy::prelude::*;
 
 mod generation;

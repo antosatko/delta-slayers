@@ -1,3 +1,5 @@
+//! Player model and tuning settings; stable façade for the player module API.
+
 use bevy::prelude::*;
 
 mod camera;

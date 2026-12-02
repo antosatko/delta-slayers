@@ -1,3 +1,5 @@
+//! Biome/noise sampling and smooth terrain elevation synchronization.
+
 use bevy::prelude::*;
 
 use crate::gameplay::{

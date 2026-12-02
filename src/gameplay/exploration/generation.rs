@@ -1,3 +1,6 @@
+//! Seeded tile generation, reachability, biome tile selection, authored object
+//! placement, and mesh-derived blockers.
+
 use bevy::{prelude::*, world_serialization::WorldAssetRoot};
 use std::collections::{HashMap, HashSet, VecDeque};
 

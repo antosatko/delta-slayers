@@ -1,3 +1,5 @@
+//! UI state-to-view systems: input handling and projection.
+
 mod input;
 mod projection;
 

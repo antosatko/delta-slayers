@@ -1,3 +1,5 @@
+//! Carbon design tokens (`CarbonTheme`), tone/status enums, `CarbonPlugin`, and button/tab style systems.
+
 use bevy::{feathers::controls::ButtonVariant, prelude::*, ui::Pressed};
 
 /// Carbon design tokens shared by every Carbon UI scene.

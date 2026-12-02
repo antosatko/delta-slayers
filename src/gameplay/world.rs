@@ -1,3 +1,5 @@
+//! In-game world setup and the world-ready transition.
+
 use bevy::{
     gltf::GltfAssetLabel,
     prelude::*,

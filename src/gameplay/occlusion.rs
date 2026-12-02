@@ -1,3 +1,5 @@
+//! Blender-authored player occluders and per-object material fading.
+
 use bevy::{camera::primitives::Aabb, prelude::*};
 use std::collections::HashSet;
 

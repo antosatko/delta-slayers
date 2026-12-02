@@ -1,3 +1,5 @@
+//! Camera-facing billboard transform.
+
 use bevy::prelude::*;
 
 const BILLBOARD_VIEW_TILT: f32 = 0.35;

@@ -1,3 +1,5 @@
+//! UI plugin composition and system ordering.
+
 mod bundle;
 mod components;
 mod confirm;

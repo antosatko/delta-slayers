@@ -1,3 +1,5 @@
+//! BSN scene for the bundle window: goods on the ground and Take buttons.
+
 use bevy::{prelude::*, ui_widgets::Activate};
 use delta_slayers_ui::{
     CarbonButtonTone, CarbonReferenceTrigger, CarbonTheme, WindowSize, WindowSpec, action_button,

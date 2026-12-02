@@ -1,3 +1,5 @@
+//! BSN placeholder screens for menu entries that are not built yet.
+
 use bevy::prelude::*;
 use delta_slayers_ui::{WindowSize, WindowSpec, muted_text};
 

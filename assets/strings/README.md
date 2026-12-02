@@ -217,8 +217,8 @@ To start a new language, write a diff for a file that does not exist yet
 (`diff assets/strings/en.json assets/strings/fr.json -o fr-diff.json`), set
 its `$language` to the language's own name (`Français`), fill it in, and
 `apply` it. Choose the language under Settings > Language; the choice is
-saved in `language.txt` in the game's config folder (see Persistence in
-`DESIGN.md`).
+saved in `language.txt` in the game's config folder (see
+`docs/design/persistence.md`).
 
 ## Why not Fluent or another localization library
 

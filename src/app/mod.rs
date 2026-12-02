@@ -1,3 +1,5 @@
+//! Application startup and plugin composition.
+
 pub mod state;
 pub mod storage;
 

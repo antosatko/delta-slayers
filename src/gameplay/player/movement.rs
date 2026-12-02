@@ -1,3 +1,5 @@
+//! Cursor targeting, keyboard movement, and destination state.
+
 use bevy::{prelude::*, ui::RelativeCursorPosition, window::PrimaryWindow};
 
 use crate::{

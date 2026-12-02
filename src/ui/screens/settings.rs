@@ -9,13 +9,15 @@ use bevy::{
         FeathersCheckbox, FeathersNumberInput, FeathersSlider, HardLimit, NumberInputPrecision,
         NumberInputStep, NumberInputValue,
     },
+    feathers::display::label,
     prelude::*,
     ui::Checked,
     ui_widgets::{Activate, SliderPrecision, SliderStep, ValueChange},
 };
 use delta_slayers_ui::{
-    CarbonButtonTone, CarbonDropdownChanged, CarbonStrings, WindowSize, WindowSpec, action_button,
-    dropdown, eyebrow_text, section_header, tip_marker, window_actions,
+    CarbonButtonTone, CarbonDropdownChanged, CarbonReference, CarbonStrings, CarbonText,
+    WindowSize, WindowSpec, action_button, dropdown, eyebrow_text, section_header, tip_marker,
+    window_actions,
 };
 
 use crate::{
@@ -36,10 +38,7 @@ use crate::{
     },
 };
 
-use super::{
-    gameplay::tipped_label,
-    window::{app_window, game_window},
-};
+use super::window::{app_window, game_window};
 
 fn spec() -> WindowSpec {
     WindowSpec::new("settings.title", WindowSize::Medium)
@@ -402,5 +401,23 @@ mod tests {
         for key in [developer_toggle_label(false), developer_toggle_label(true)] {
             assert!(strings.get(key).is_some(), "{key}");
         }
+    }
+}
+
+/// A setting or parameter name with its explanation behind a `tip_marker`
+/// instead of a caption underneath.
+pub(in crate::ui) fn tipped_label(title: &'static str, description: &'static str) -> impl Scene {
+    bsn! {
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(7),
+        }
+        Children [
+            @label("")
+            CarbonText(title)
+            --
+            @tip_marker(CarbonReference::tip(title, description))
+        ]
     }
 }

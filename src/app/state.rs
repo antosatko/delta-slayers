@@ -1,3 +1,5 @@
+//! Top-level application states, including the Loading transition.
+
 use bevy::state::state::States;
 
 #[derive(States, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]

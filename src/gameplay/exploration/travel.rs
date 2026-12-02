@@ -1,3 +1,5 @@
+//! Portal detection, entering/returning from maps, and travel anchors.
+
 use bevy::prelude::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 

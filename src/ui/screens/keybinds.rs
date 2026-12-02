@@ -1,3 +1,5 @@
+//! The keybinds window (in game) and screen (from the main menu's Settings).
+
 use bevy::{
     feathers::{
         controls::{ButtonVariant, FeathersButton},

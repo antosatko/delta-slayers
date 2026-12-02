@@ -1,3 +1,5 @@
+//! Follow camera, pan/zoom input, pitch, and camera settings behavior.
+
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,

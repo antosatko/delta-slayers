@@ -1,3 +1,5 @@
+//! UI overlay navigation stack.
+
 use bevy::prelude::*;
 
 use crate::gameplay::zones::ZoneKind;

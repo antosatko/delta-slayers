@@ -1,3 +1,6 @@
+//! Town interaction zones, proximity detection, visited-zone data, and fast-
+//! travel requests.
+
 use bevy::prelude::*;
 
 use crate::gameplay::player::{INTERACTION_HEIGHT, Player};

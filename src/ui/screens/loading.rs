@@ -1,3 +1,5 @@
+//! BSN scene for the loading screen: artwork, loading bar, and caption.
+
 use bevy::prelude::*;
 use delta_slayers_ui::{CarbonText, CarbonTheme};
 use std::{

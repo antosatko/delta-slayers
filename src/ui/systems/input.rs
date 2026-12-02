@@ -1,3 +1,5 @@
+//! UI input and navigation actions.
+
 use bevy::prelude::*;
 use delta_slayers_ui::{CarbonReferenceCard, CarbonWindow, WindowCloseRequested};
 

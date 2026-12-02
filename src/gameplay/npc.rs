@@ -1,3 +1,5 @@
+//! NPC movement that reuses the player collision resolver.
+
 use bevy::{
     image::{ImageLoaderSettings, ImageSampler},
     prelude::*,

@@ -1,3 +1,5 @@
+//! Gameplay plugin composition and system ordering.
+
 mod billboard;
 pub mod bundles;
 pub mod controls;

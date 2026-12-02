@@ -1,3 +1,5 @@
+//! Reflected spawn-point authoring types and initial player spawn selection.
+
 use bevy::prelude::*;
 
 use crate::gameplay::player::Player;

@@ -1,3 +1,5 @@
+//! BSN scene for the main menu.
+
 use bevy::{prelude::*, ui::InteractionDisabled, ui_widgets::Activate};
 use delta_slayers_ui::{
     CarbonButtonTone, CarbonReference, CarbonReferenceTrigger, WindowSize, WindowSpec,

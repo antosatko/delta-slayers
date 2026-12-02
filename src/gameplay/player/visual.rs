@@ -1,3 +1,5 @@
+//! Player billboard transform synchronization.
+
 use bevy::prelude::*;
 
 use super::Player;
