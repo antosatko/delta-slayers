@@ -17,12 +17,13 @@ use bevy::{
     prelude::*,
     ui_widgets::Activate,
 };
-use delta_slayers_ui::CarbonNavigation;
+use delta_slayers_ui::{CarbonInline, CarbonNavigation, CarbonStrings};
 
-use crate::gameplay::controls::{Binding, InputAction, Keybinds};
-
-const CAPTURE_LABEL: &str = "Press a key...";
-const IDLE_STATUS: &str = "Select a binding to change it.";
+use crate::{
+    gameplay::controls::{Binding, InputAction, Keybinds},
+    ui::confirm::{ConfirmButton, confirm_activation},
+    ui::strings::{action_key, binding_label},
+};
 
 /// A binding slot waiting for input. The capture is `armed` only once every
 /// key and mouse button has been released after it started, so the click or
@@ -54,10 +55,18 @@ pub(super) fn record_slot_press(press: On<PointerPress>, mut last: ResMut<SlotPr
 pub(super) struct KeybindsViewModel {
     labels: Vec<[String; 2]>,
     status: String,
+    /// Names the essential actions left without a key; empty when none are.
+    warning: String,
 }
 
 impl KeybindsViewModel {
-    fn update(&mut self, keybinds: &Keybinds, capture: Option<Capture>, status: &KeybindStatus) {
+    fn update(
+        &mut self,
+        keybinds: &Keybinds,
+        capture: Option<Capture>,
+        status: &KeybindStatus,
+        strings: &CarbonStrings,
+    ) {
         self.labels = InputAction::ALL
             .iter()
             .map(|action| {
@@ -66,21 +75,36 @@ impl KeybindsViewModel {
                     if capture
                         .is_some_and(|capture| (capture.action, capture.slot) == (*action, slot))
                     {
-                        CAPTURE_LABEL.to_owned()
+                        strings.text("keybinds.capture")
                     } else {
-                        bindings[slot]
-                            .map_or_else(|| "-".to_owned(), |binding| binding.label().to_owned())
+                        bindings[slot].map_or_else(
+                            || "-".to_owned(),
+                            |binding| binding_label(strings, binding),
+                        )
                     }
                 })
             })
             .collect();
-        self.status = match (capture, &status.0) {
-            (Some(capture), _) => format!(
-                "Press a key or mouse button for {}. Delete clears it, Escape cancels.",
-                capture.action.label()
+        self.status = match (capture, status.0) {
+            (Some(capture), _) => strings.plain(
+                "keybinds.waiting",
+                &[("action", action_name(strings, capture.action))],
             ),
-            (None, Some(message)) => message.clone(),
-            (None, None) => IDLE_STATUS.to_owned(),
+            (None, Some(message)) => message.text(strings),
+            (None, None) => strings.text("keybinds.idle"),
+        };
+        let unbound = keybinds.unbound_essentials();
+        self.warning = if unbound.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<String> = unbound
+                .into_iter()
+                .map(|action| strings.text(action_key(action)))
+                .collect();
+            strings.plain(
+                "keybinds.unbound_warning",
+                &[("actions", CarbonInline::text(names.join(", ")))],
+            )
         };
     }
 
@@ -93,9 +117,83 @@ impl KeybindsViewModel {
     }
 }
 
-/// The outcome of the last change, such as which action lost a key.
+/// The outcome of the last change, such as which action lost a key. Kept as
+/// data and worded when shown, so it follows the selected language.
 #[derive(Resource, Debug, Default)]
-pub(super) struct KeybindStatus(Option<String>);
+pub(super) struct KeybindStatus(Option<StatusMessage>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StatusMessage {
+    Cleared(InputAction),
+    Restored,
+    NotBindable(Binding),
+    /// `binding` was taken from `previous`, which got `replacement`, the
+    /// input the slot held before, in exchange (or nothing).
+    Moved {
+        binding: Binding,
+        action: InputAction,
+        previous: InputAction,
+        replacement: Option<Binding>,
+    },
+    Assigned {
+        binding: Binding,
+        action: InputAction,
+    },
+}
+
+impl StatusMessage {
+    fn text(self, strings: &CarbonStrings) -> String {
+        let input = |binding| CarbonInline::text(binding_label(strings, binding));
+        match self {
+            Self::Cleared(action) => strings.plain(
+                "keybinds.cleared",
+                &[("action", action_name(strings, action))],
+            ),
+            Self::Restored => strings.text("keybinds.restored"),
+            Self::NotBindable(binding) => {
+                strings.plain("keybinds.not_bindable", &[("input", input(binding))])
+            }
+            Self::Moved {
+                binding,
+                action,
+                previous,
+                replacement: None,
+            } => strings.plain(
+                "keybinds.moved",
+                &[
+                    ("input", input(binding)),
+                    ("action", action_name(strings, action)),
+                    ("previous", action_name(strings, previous)),
+                ],
+            ),
+            Self::Moved {
+                binding,
+                action,
+                previous,
+                replacement: Some(replacement),
+            } => strings.plain(
+                "keybinds.swapped",
+                &[
+                    ("input", input(binding)),
+                    ("action", action_name(strings, action)),
+                    ("previous", action_name(strings, previous)),
+                    ("replacement", input(replacement)),
+                ],
+            ),
+            Self::Assigned { binding, action } => strings.plain(
+                "keybinds.assigned",
+                &[
+                    ("input", input(binding)),
+                    ("action", action_name(strings, action)),
+                ],
+            ),
+        }
+    }
+}
+
+fn action_name(strings: &CarbonStrings, action: InputAction) -> CarbonInline {
+    CarbonInline::text(strings.text(action_key(action)))
+}
 
 /// A binding slot button; activating it starts a capture.
 #[derive(Component, Clone, Copy, Debug)]
@@ -119,6 +217,11 @@ pub(super) struct KeybindSlotLabel(pub(super) KeybindSlot);
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct KeybindsStatusText;
+
+/// The warning about essential actions without a key; hidden when there are
+/// none.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct KeybindsWarningText;
 
 /// Starts capturing for the activated slot and keeps focus on it.
 pub(super) fn start_capture(
@@ -185,7 +288,7 @@ pub(super) fn capture_key_binding(
         KeyCode::Escape => None,
         KeyCode::Delete => {
             keybinds.clear(active.action, active.slot);
-            Some(format!("Cleared a binding for {}.", active.action.label()))
+            Some(StatusMessage::Cleared(active.action))
         }
         key => Some(assign(&mut keybinds, active, Binding::Key(key))),
     };
@@ -240,69 +343,125 @@ pub(super) fn cancel_capture(
     }
 }
 
-fn assign(keybinds: &mut Keybinds, active: Capture, binding: Binding) -> String {
+fn assign(keybinds: &mut Keybinds, active: Capture, binding: Binding) -> StatusMessage {
     if !binding.is_bindable() {
-        return format!("{} cannot be bound.", binding.label());
+        return StatusMessage::NotBindable(binding);
     }
     match keybinds.assign(active.action, active.slot, binding) {
-        Some((previous, _)) => format!(
-            "{} now does {} (moved from {}).",
-            binding.label(),
-            active.action.label(),
-            previous.label()
-        ),
-        None => format!("{} now does {}.", binding.label(), active.action.label()),
+        Some(swap) => StatusMessage::Moved {
+            binding,
+            action: active.action,
+            previous: swap.action,
+            replacement: swap.replacement,
+        },
+        None => StatusMessage::Assigned {
+            binding,
+            action: active.action,
+        },
     }
 }
 
-/// Resets every binding to its default.
+/// Resets every binding to its default on a confirmed activation of the
+/// reset button (`ConfirmButton`).
 pub(super) fn reset_keybinds(
-    _activate: On<Activate>,
+    activate: On<Activate>,
+    mut confirms: Query<&mut ConfirmButton>,
     mut keybinds: ResMut<Keybinds>,
     mut status: ResMut<KeybindStatus>,
 ) {
+    if !confirm_activation(&mut confirms, activate.entity) {
+        return;
+    }
     *keybinds = Keybinds::default();
-    status.0 = Some("All bindings restored to their defaults.".to_owned());
+    status.0 = Some(StatusMessage::Restored);
+}
+
+/// The name of `action`'s first binding, as prompts show it, or a marker
+/// that it has none.
+fn action_key_label(keybinds: &Keybinds, strings: &CarbonStrings, action: InputAction) -> String {
+    keybinds
+        .bindings(action)
+        .into_iter()
+        .flatten()
+        .next()
+        .map_or_else(
+            || strings.text("keybinds.unbound"),
+            |binding| binding_label(strings, binding),
+        )
+}
+
+/// Strings argument naming `action`'s key: `{key-<id>}`, such as
+/// `{key-interact}`, usable in any string.
+pub(super) fn key_argument(action: InputAction) -> String {
+    format!("key-{}", action.save_key())
+}
+
+/// Keeps the `{key-<action>}` strings arguments on each action's current key,
+/// so help text and glossary entries name the keys the player bound. Writes
+/// only what changed: every text projection re-runs when strings change.
+pub(super) fn sync_key_arguments(keybinds: Res<Keybinds>, mut strings: ResMut<CarbonStrings>) {
+    if !keybinds.is_changed() && !strings.is_changed() {
+        return;
+    }
+    for action in InputAction::ALL {
+        let name = key_argument(action);
+        let value = CarbonInline::text(action_key_label(&keybinds, &strings, action));
+        if strings.shared(&name) != Some(&value) {
+            strings.set_shared(&name, value);
+        }
+    }
 }
 
 /// Shows each action's first binding wherever the UI names its key.
 pub(super) fn sync_action_key_texts(
     keybinds: Res<Keybinds>,
+    strings: Res<CarbonStrings>,
     mut texts: Query<(&super::components::ActionKeyText, &mut Text)>,
     added: Query<(), Added<super::components::ActionKeyText>>,
 ) {
-    if !keybinds.is_changed() && added.is_empty() {
+    if !keybinds.is_changed() && !strings.is_changed() && added.is_empty() {
         return;
     }
     for (key, mut text) in &mut texts {
-        let label = keybinds
-            .bindings(key.0)
-            .into_iter()
-            .flatten()
-            .next()
-            .map_or("Unbound", Binding::label);
+        let label = action_key_label(&keybinds, &strings, key.0);
         if text.0 != label {
-            text.0 = label.to_owned();
+            text.0 = label;
         }
     }
 }
 
-type SlotLabelFilter = Without<KeybindsStatusText>;
+type SlotLabelFilter = (Without<KeybindsStatusText>, Without<KeybindsWarningText>);
+type StatusFilter = (With<KeybindsStatusText>, Without<KeybindsWarningText>);
+type WarningFilter = (With<KeybindsWarningText>, Without<KeybindsStatusText>);
 
 /// Projects bindings and capture state onto the slot buttons and status line.
 pub(super) fn sync_keybinds_view_model(
     keybinds: Res<Keybinds>,
     capture: Res<KeybindCapture>,
     status: Res<KeybindStatus>,
+    strings: Res<CarbonStrings>,
     mut view_model: ResMut<KeybindsViewModel>,
     mut labels: Query<(&KeybindSlotLabel, &mut Text), SlotLabelFilter>,
-    mut status_lines: Query<&mut Text, With<KeybindsStatusText>>,
-    added: Query<(), Or<(Added<KeybindSlotLabel>, Added<KeybindsStatusText>)>>,
+    mut status_lines: Query<&mut Text, StatusFilter>,
+    mut warnings: Query<(&mut Text, &mut Node), WarningFilter>,
+    added: Query<
+        (),
+        Or<(
+            Added<KeybindSlotLabel>,
+            Added<KeybindsStatusText>,
+            Added<KeybindsWarningText>,
+        )>,
+    >,
 ) {
-    if !keybinds.is_changed() && !capture.is_changed() && !status.is_changed() && added.is_empty() {
+    if !keybinds.is_changed()
+        && !capture.is_changed()
+        && !status.is_changed()
+        && !strings.is_changed()
+        && added.is_empty()
+    {
         return;
     }
-    view_model.update(&keybinds, capture.0, &status);
+    view_model.update(&keybinds, capture.0, &status, &strings);
     for (label, mut text) in &mut labels {
         let value = view_model.label(label.0.action, label.0.slot);
         if text.0 != value {
@@ -312,6 +471,19 @@ pub(super) fn sync_keybinds_view_model(
     for mut text in &mut status_lines {
         if text.0 != view_model.status {
             text.0.clone_from(&view_model.status);
+        }
+    }
+    for (mut text, mut node) in &mut warnings {
+        if text.0 != view_model.warning {
+            text.0.clone_from(&view_model.warning);
+        }
+        let display = if view_model.warning.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != display {
+            node.display = display;
         }
     }
 }
@@ -332,11 +504,17 @@ mod tests {
             armed: true,
         };
 
-        view_model.update(&keybinds, Some(capture), &KeybindStatus::default());
+        let strings = crate::ui::strings::english_strings();
+        view_model.update(
+            &keybinds,
+            Some(capture),
+            &KeybindStatus::default(),
+            &strings,
+        );
 
         assert_eq!(view_model.label(InputAction::MoveForward, 0), "W");
         assert_eq!(view_model.label(InputAction::MoveForward, 1), "Up");
-        assert_eq!(view_model.label(InputAction::Interact, 1), CAPTURE_LABEL);
+        assert_eq!(view_model.label(InputAction::Interact, 1), "Press a key...");
         assert_eq!(view_model.label(InputAction::Pause, 1), "-");
         assert!(view_model.status.contains("Interact"));
     }
@@ -352,7 +530,44 @@ mod tests {
 
         let message = assign(&mut keybinds, capture, Binding::Key(KeyCode::KeyE));
 
-        assert_eq!(message, "E now does Pause (moved from Interact).");
+        assert_eq!(
+            message.text(&crate::ui::strings::english_strings()),
+            "E now does Pause. Interact has no key in that slot now."
+        );
+    }
+
+    #[test]
+    fn assigning_to_a_taken_slot_reports_the_swap() {
+        let mut keybinds = Keybinds::default();
+        let capture = Capture {
+            action: InputAction::Pause,
+            slot: 0,
+            armed: true,
+        };
+
+        let message = assign(&mut keybinds, capture, Binding::Key(KeyCode::KeyE));
+
+        assert_eq!(
+            message.text(&crate::ui::strings::english_strings()),
+            "E now does Pause, and Interact now uses P."
+        );
+    }
+
+    #[test]
+    fn unbound_essential_actions_are_named_in_a_warning() {
+        let strings = crate::ui::strings::english_strings();
+        let mut keybinds = Keybinds::default();
+        let mut view_model = KeybindsViewModel::default();
+        view_model.update(&keybinds, None, &KeybindStatus::default(), &strings);
+        assert!(view_model.warning.is_empty());
+
+        keybinds.clear(InputAction::Interact, 0);
+        view_model.update(&keybinds, None, &KeybindStatus::default(), &strings);
+        assert!(
+            view_model.warning.contains("Interact"),
+            "{}",
+            view_model.warning
+        );
     }
 
     fn assert_parameters_are_valid<M>(system: impl IntoSystem<(), (), M>) {

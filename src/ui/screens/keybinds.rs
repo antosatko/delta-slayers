@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
 };
 use delta_slayers_ui::{
-    CarbonButtonTone, CarbonTheme, WindowSize, WindowSpec, action_button, eyebrow_text,
+    CarbonButtonTone, CarbonText, CarbonTheme, WindowSize, WindowSpec, eyebrow_text,
     section_header, window_actions,
 };
 
@@ -14,21 +14,21 @@ use crate::{
     app::state::AppState,
     gameplay::controls::InputAction,
     ui::{
+        confirm::confirm_button,
         keybinds::{
-            KeybindSlot, KeybindSlotLabel, KeybindsStatusText, capture_key_binding,
-            record_slot_press, reset_keybinds, start_capture,
+            KeybindSlot, KeybindSlotLabel, KeybindsStatusText, KeybindsWarningText,
+            capture_key_binding, record_slot_press, reset_keybinds, start_capture,
         },
         stack::UiLayer,
+        strings::action_key,
     },
 };
 
 use super::window::{app_window, game_window};
 
-const HELP: &str = "Select a binding, then press a key or mouse button. Each action has two bindings. Delete clears the selected one and Escape cancels. A key bound to another action moves here. Escape and the left mouse button are fixed. Changes are saved at once.";
-
 fn spec() -> WindowSpec {
-    WindowSpec::new("Keybinds", WindowSize::Medium)
-        .with_help("Keybinds", HELP)
+    WindowSpec::new("keybinds.title", WindowSize::Medium)
+        .with_help("keybinds.title", "keybinds.help")
         .closable()
 }
 
@@ -54,8 +54,14 @@ fn keybinds_contents() -> impl SceneList {
     bsn_list! {
         Text("")
         KeybindsStatusText
-        TextFont { font_size: px(12) }
+        TextFont { font_size: px(13) }
         template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+        --
+        Text("")
+        KeybindsWarningText
+        Node { display: Display::None }
+        TextFont { font_size: px(13) }
+        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().warning)))
         --
         Node {
             width: percent(100),
@@ -64,32 +70,33 @@ fn keybinds_contents() -> impl SceneList {
         }
         Children [
             Node { flex_grow: 1.0 }
-            Children [ @eyebrow_text("ACTION") ]
+            Children [ @eyebrow_text("keybinds.action") ]
             --
             Node { width: px(136) }
-            Children [ @eyebrow_text("PRIMARY") ]
+            Children [ @eyebrow_text("keybinds.primary") ]
             --
             Node { width: px(136) }
-            Children [ @eyebrow_text("SECONDARY") ]
+            Children [ @eyebrow_text("keybinds.secondary") ]
         ]
         --
         {rows}
         --
-        @section_header("Fixed")
+        @section_header("keybinds.fixed")
         --
-        @fixed_row("Game menu, close window, cancel", "Escape")
+        @fixed_row("keybinds.fixed_menu", "keybinds.fixed_menu_input")
         --
-        @fixed_row("Move to cursor, use the interface", "Left mouse")
+        @fixed_row("keybinds.fixed_click", "keybinds.fixed_click_input")
         --
         @window_actions(bsn_list! {
-            @action_button("Reset to defaults", CarbonButtonTone::Ghost)
+            @confirm_button("keybinds.reset", "keybinds.reset_confirm", CarbonButtonTone::Ghost)
             on(reset_keybinds)
+
         })
     }
 }
 
 fn binding_row(action: InputAction) -> impl Scene {
-    let label = action.label();
+    let label = action_key(action);
     bsn! {
         Node {
             width: percent(100),
@@ -99,7 +106,8 @@ fn binding_row(action: InputAction) -> impl Scene {
             column_gap: px(8),
         }
         Children [
-            Text(label)
+            Text("")
+            CarbonText(label)
             Node { flex_grow: 1.0, min_width: px(0) }
             TextFont { font_size: px(13) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
@@ -137,12 +145,14 @@ fn fixed_row(action: &'static str, input: &'static str) -> impl Scene {
             column_gap: px(8),
         }
         Children [
-            Text(action)
+            Text("")
+            CarbonText(action)
             Node { flex_grow: 1.0, min_width: px(0) }
             TextFont { font_size: px(13) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
             --
-            Text(input)
+            Text("")
+            CarbonText(input)
             Node { width: px(280) }
             TextFont { font_size: px(13) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))

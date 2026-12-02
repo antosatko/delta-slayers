@@ -54,6 +54,14 @@ Root rotation, scale, and descendant transforms are retained. One root model
 is chosen deterministically for each generated tile from the variants in that
 biome's GLB.
 
+Give each tile model a walkable surface tagged with
+`delta_slayers::gameplay::navmesh::NavMesh` (a child mesh of the tile root is
+fine). Its outer rim must run along the hexagon's six sides, corner to corner,
+so it lines up with the neighboring tiles' rims; the game joins neighboring
+tiles there when their height difference is within the map's
+`max_jump_height`. Leave holes where obstacles stand. Characters take their
+height from this surface, so keep it at the tile's top.
+
 Attach `delta_slayers::gameplay::environment::ObjectSpawner` to the tile root
 or to an Empty child in the tile model. Every marked entity is one independent
 spawn point. Its full transform relative to the tile root determines the

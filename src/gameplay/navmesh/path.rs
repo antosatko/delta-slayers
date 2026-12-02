@@ -1,17 +1,27 @@
 //! Pathfinding over a `NavMeshData`: A* across triangles, then the funnel
 //! (string-pulling) algorithm to turn the triangle corridor into the shortest
 //! sequence of corner waypoints.
+//!
+//! A* measures each step between the points where the route crosses
+//! triangle edges rather than between triangle centers, so thin triangles
+//! (such as a narrow ramp around a raised area) do not make a straight route
+//! look longer than a detour.
 
 use std::{cmp::Ordering, collections::BinaryHeap};
 
 use bevy::prelude::*;
 
-use super::mesh::{MAX_STEP_HEIGHT, NavMeshData};
+use super::mesh::NavMeshData;
 
 /// How far from the navmesh a click may land and still be pulled onto it.
 const GOAL_SNAP_DISTANCE: f32 = 40.0;
 /// How far from the navmesh an agent may stand and still path from it.
 const START_SNAP_DISTANCE: f32 = 4.0;
+/// Extra clearance kept between waypoints and navmesh edges beyond the agent
+/// radius, so an agent pushed off an edge by collision still reaches them.
+const WAYPOINT_CLEARANCE_MARGIN: f32 = 0.01;
+/// Correction passes when pushing a waypoint off nearby edges.
+const WAYPOINT_CLEARANCE_PASSES: usize = 4;
 
 #[derive(Clone, Copy)]
 struct OpenNode {
@@ -50,10 +60,11 @@ pub fn find_path(nav: &NavMeshData, start: Vec3, goal: Vec3, radius: f32) -> Opt
         None => nav.closest_point(goal, GOAL_SNAP_DISTANCE)?,
     };
 
-    let corridor = triangle_corridor(nav, start_triangle, goal_triangle, goal)?;
+    let corridor = triangle_corridor(nav, start_triangle, start, goal_triangle, goal)?;
     let portals = corridor_portals(nav, &corridor, start, goal, radius);
     let mut path = string_pull(&portals);
     for point in &mut path {
+        *point = clear_of_edges(nav, *point, radius);
         if let Some(height) = nav.height_at(*point) {
             point.y = height;
         }
@@ -61,20 +72,39 @@ pub fn find_path(nav: &NavMeshData, start: Vec3, goal: Vec3, radius: f32) -> Opt
     Some(path)
 }
 
-/// A* over triangle adjacency, using triangle centers as graph nodes.
+/// Moves `point` out of `radius` reach of the navmesh's edges. Corners from
+/// the funnel are shrunk only along their portal edge, which on long, thin
+/// triangles can leave them closer to a wall than an agent of `radius` can
+/// get, so the agent would stall short of them.
+fn clear_of_edges(nav: &NavMeshData, mut point: Vec3, radius: f32) -> Vec3 {
+    for _ in 0..WAYPOINT_CLEARANCE_PASSES {
+        let Some(contact) = nav.contact(point, radius + WAYPOINT_CLEARANCE_MARGIN) else {
+            break;
+        };
+        point += contact.normal * contact.penetration;
+    }
+    point
+}
+
+/// A* over triangle adjacency. Each triangle is entered at a point on the
+/// edge it was reached through; the cost of a step is the distance between
+/// consecutive entry points.
 fn triangle_corridor(
     nav: &NavMeshData,
     start: u32,
+    start_point: Vec3,
     goal: u32,
     goal_point: Vec3,
 ) -> Option<Vec<u32>> {
     let count = nav.triangles.len();
     let mut cost = vec![f32::INFINITY; count];
+    let mut entry = vec![Vec3::ZERO; count];
     let mut came_from = vec![u32::MAX; count];
     let mut open = BinaryHeap::new();
     cost[start as usize] = 0.0;
+    entry[start as usize] = start_point;
     open.push(OpenNode {
-        estimate: nav.triangles[start as usize].center.distance(goal_point),
+        estimate: start_point.distance(goal_point),
         triangle: start,
     });
 
@@ -90,23 +120,57 @@ fn triangle_corridor(
             return Some(corridor);
         }
         let node = nav.triangles[triangle as usize];
-        for neighbor in node.neighbors.into_iter().flatten() {
+        let from = entry[triangle as usize];
+        for (edge, neighbor) in node.neighbors.into_iter().enumerate() {
+            let Some(neighbor) = neighbor else {
+                continue;
+            };
             let next = nav.triangles[neighbor as usize];
-            if (next.center.y - node.center.y).abs() > MAX_STEP_HEIGHT * 2.0 {
+            if (next.center.y - node.center.y).abs() > nav.max_step() * 2.0 {
                 continue;
             }
-            let candidate = cost[triangle as usize] + node.center.distance(next.center);
+            let (a, b) = edge_ends(nav, triangle, edge);
+            let crossing = crossing_point(a, b, from, goal_point);
+            let candidate = cost[triangle as usize] + from.distance(crossing);
             if candidate < cost[neighbor as usize] {
                 cost[neighbor as usize] = candidate;
+                entry[neighbor as usize] = crossing;
                 came_from[neighbor as usize] = triangle;
                 open.push(OpenNode {
-                    estimate: candidate + next.center.distance(goal_point),
+                    estimate: candidate + crossing.distance(goal_point),
                     triangle: neighbor,
                 });
             }
         }
     }
     None
+}
+
+/// Ends of `triangle`'s edge `edge`, from `vertices[edge]` to the next vertex.
+fn edge_ends(nav: &NavMeshData, triangle: u32, edge: usize) -> (Vec3, Vec3) {
+    let vertices = nav.triangles[triangle as usize].vertices;
+    (
+        nav.vertices[vertices[edge] as usize],
+        nav.vertices[vertices[(edge + 1) % 3] as usize],
+    )
+}
+
+/// Where a route from `from` toward `goal` crosses edge `a`-`b`: the edge's
+/// intersection with the straight line in X/Z, clamped to the edge, so a
+/// route that cannot go straight crosses at the nearer end.
+fn crossing_point(a: Vec3, b: Vec3, from: Vec3, goal: Vec3) -> Vec3 {
+    let edge = Vec2::new(b.x - a.x, b.z - a.z);
+    let line = Vec2::new(goal.x - from.x, goal.z - from.z);
+    let offset = Vec2::new(from.x - a.x, from.z - a.z);
+    let denominator = edge.perp_dot(line);
+    let t = if denominator.abs() > 1e-6 {
+        offset.perp_dot(line) / denominator
+    } else {
+        // Parallel: take the edge point nearest the goal.
+        let to_goal = Vec2::new(goal.x - a.x, goal.z - a.z);
+        to_goal.dot(edge) / edge.length_squared().max(f32::EPSILON)
+    };
+    a.lerp(b, t.clamp(0.0, 1.0))
 }
 
 /// Left/right portal pairs along the corridor, shrunk by `radius` so the

@@ -8,16 +8,16 @@ use super::window::app_window;
 pub(in crate::ui) fn load_screen() -> impl SceneList {
     placeholder_screen(
         AppState::Load,
-        "Load Save",
-        "Saved-game selection and loading are not connected yet.",
+        "placeholder.load_title",
+        "placeholder.load_text",
     )
 }
 
 pub(in crate::ui) fn credits_screen() -> impl SceneList {
     placeholder_screen(
         AppState::Credits,
-        "Credits",
-        "Project credits and acknowledgements will be listed here.",
+        "placeholder.credits_title",
+        "placeholder.credits_text",
     )
 }
 

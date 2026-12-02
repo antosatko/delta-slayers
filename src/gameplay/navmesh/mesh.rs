@@ -14,10 +14,15 @@ const MIN_WALKABLE_NORMAL_Y: f32 = 0.5;
 const WELD_DISTANCE: f32 = 0.01;
 /// Side length of a spatial grid cell in metres.
 const CELL_SIZE: f32 = 2.0;
-/// Largest height difference between an agent and a surface it stands on.
+/// Default largest height difference between an agent and a surface it
+/// stands on, and between rim edges that are stitched together.
 pub(super) const MAX_STEP_HEIGHT: f32 = 1.0;
-/// How far a boundary edge may be above or below an agent and still block it.
-const BOUNDARY_VERTICAL_RANGE: f32 = 1.5;
+/// How far beyond the step height a boundary edge may be above or below an
+/// agent and still block it.
+const BOUNDARY_VERTICAL_MARGIN: f32 = 0.5;
+/// Rim edges of separate pieces whose ends lie this close in X/Z are joined,
+/// so tiles or pieces at different heights connect along matching edges.
+const STITCH_DISTANCE: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct NavTriangle {
@@ -55,6 +60,9 @@ pub struct NavMeshData {
     grid_size: UVec2,
     triangle_cells: Vec<Vec<u32>>,
     boundary_cells: Vec<Vec<u32>>,
+    /// Largest height change an agent may step up or down, including across
+    /// stitched edges.
+    max_step: f32,
 }
 
 fn xz(point: Vec3) -> Vec2 {
@@ -82,9 +90,23 @@ fn closest_on_segment(point: Vec2, a: Vec3, b: Vec3) -> Vec3 {
 }
 
 impl NavMeshData {
-    /// Builds a navmesh from world-space triangles. Degenerate and steep
-    /// triangles are dropped. Returns `None` when nothing walkable remains.
+    /// Builds a navmesh from world-space triangles with the default step
+    /// height. See [`Self::build_with_max_step`].
+    #[cfg(test)]
     pub fn build(source: &[[Vec3; 3]]) -> Option<Self> {
+        Self::build_with_max_step(source, MAX_STEP_HEIGHT)
+    }
+
+    /// Builds a navmesh from world-space triangles. Degenerate and steep
+    /// triangles are dropped. Rim edges of separate pieces that match in X/Z
+    /// and differ in height by at most `max_step` are joined, so agents can
+    /// step between them. Returns `None` when nothing walkable remains.
+    pub fn build_with_max_step(source: &[[Vec3; 3]], max_step: f32) -> Option<Self> {
+        let max_step = if max_step.is_finite() {
+            max_step.max(0.0)
+        } else {
+            MAX_STEP_HEIGHT
+        };
         let mut vertices = Vec::new();
         let mut welded: HashMap<(i64, i64, i64), u32> = HashMap::new();
         let mut weld = |point: Vec3| -> u32 {
@@ -147,21 +169,42 @@ impl NavMeshData {
                     / 3.0,
             })
             .collect();
-        let mut boundary = Vec::new();
+        // Rim edges (used once) may still be stitched to another piece below;
+        // non-manifold edges always stay boundaries.
+        let mut open_edges = Vec::new();
+        let mut non_manifold = Vec::new();
         for users in edges.values() {
-            if let [(first, first_edge), (second, second_edge)] = users[..] {
-                nav_triangles[first].neighbors[first_edge] = Some(second as u32);
-                nav_triangles[second].neighbors[second_edge] = Some(first as u32);
-            } else {
-                for &(triangle, edge) in users {
-                    let indices = triangles[triangle];
-                    boundary.push(BoundaryEdge {
-                        a: vertices[indices[edge] as usize],
-                        b: vertices[indices[(edge + 1) % 3] as usize],
-                    });
+            match users[..] {
+                [(first, first_edge), (second, second_edge)] => {
+                    nav_triangles[first].neighbors[first_edge] = Some(second as u32);
+                    nav_triangles[second].neighbors[second_edge] = Some(first as u32);
                 }
+                [rim] => open_edges.push(rim),
+                _ => non_manifold.extend(users.iter().copied()),
             }
         }
+        let edge_ends = |(triangle, edge): (usize, usize)| {
+            let indices: [u32; 3] = triangles[triangle];
+            (
+                vertices[indices[edge] as usize],
+                vertices[indices[(edge + 1) % 3] as usize],
+            )
+        };
+        for ((first, first_edge), (second, second_edge)) in
+            stitch_pairs(&open_edges, edge_ends, max_step)
+        {
+            nav_triangles[first].neighbors[first_edge] = Some(second as u32);
+            nav_triangles[second].neighbors[second_edge] = Some(first as u32);
+        }
+        let boundary: Vec<BoundaryEdge> = open_edges
+            .iter()
+            .filter(|(triangle, edge)| nav_triangles[*triangle].neighbors[*edge].is_none())
+            .chain(&non_manifold)
+            .map(|&open| {
+                let (a, b) = edge_ends(open);
+                BoundaryEdge { a, b }
+            })
+            .collect();
 
         let (min, max) = vertices.iter().fold(
             (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
@@ -179,6 +222,7 @@ impl NavMeshData {
             grid_size,
             triangle_cells: vec![Vec::new(); cell_count],
             boundary_cells: vec![Vec::new(); cell_count],
+            max_step,
         };
         for index in 0..mesh.triangles.len() {
             let corners = mesh.corners(index as u32).map(xz);
@@ -196,6 +240,11 @@ impl NavMeshData {
             }
         }
         Some(mesh)
+    }
+
+    /// Largest height change an agent may step up or down.
+    pub(super) fn max_step(&self) -> f32 {
+        self.max_step
     }
 
     pub(super) fn corners(&self, triangle: u32) -> [Vec3; 3] {
@@ -249,7 +298,7 @@ impl NavMeshData {
                 self.height_in(triangle, point_xz)
                     .map(|height| (triangle, height))
             })
-            .filter(|(_, height)| (height - point.y).abs() <= MAX_STEP_HEIGHT)
+            .filter(|(_, height)| (height - point.y).abs() <= self.max_step)
             .min_by(|a, b| (a.1 - point.y).abs().total_cmp(&(b.1 - point.y).abs()))
     }
 
@@ -292,7 +341,7 @@ impl NavMeshData {
     pub(super) fn contact(&self, point: Vec3, radius: f32) -> Option<NavContact> {
         let point_xz = xz(point);
         if self.locate(point).is_none() {
-            let (_, closest) = self.closest_point(point, radius + MAX_STEP_HEIGHT * 4.0)?;
+            let (_, closest) = self.closest_point(point, radius + self.max_step * 4.0)?;
             let offset = xz(closest) - point_xz;
             let distance = offset.length();
             return (distance > 1e-6).then(|| NavContact {
@@ -311,7 +360,7 @@ impl NavMeshData {
             for &edge in &self.boundary_cells[cell] {
                 let edge = self.boundary[edge as usize];
                 let closest = closest_on_segment(point_xz, edge.a, edge.b);
-                if (closest.y - point.y).abs() > BOUNDARY_VERTICAL_RANGE {
+                if (closest.y - point.y).abs() > self.max_step + BOUNDARY_VERTICAL_MARGIN {
                     continue;
                 }
                 let offset = point_xz - xz(closest);
@@ -363,4 +412,59 @@ impl NavMeshData {
             .min_by(f32::total_cmp)
             .map(|t| origin + direction * t)
     }
+}
+
+/// Pairs of open edges (`(triangle, edge)`) from separate triangles that
+/// share both ends in X/Z and differ in height by at most `max_step` at each
+/// end. Each edge joins at most one other.
+fn stitch_pairs(
+    open_edges: &[(usize, usize)],
+    edge_ends: impl Fn((usize, usize)) -> (Vec3, Vec3),
+    max_step: f32,
+) -> Vec<((usize, usize), (usize, usize))> {
+    // Bucket edges by their X/Z midpoint; a match lies in a neighboring cell.
+    let cell = |point: Vec2| (point / (STITCH_DISTANCE * 2.0)).floor().as_ivec2();
+    let mut buckets: HashMap<IVec2, Vec<usize>> = HashMap::new();
+    for (index, open) in open_edges.iter().enumerate() {
+        let (a, b) = edge_ends(*open);
+        buckets
+            .entry(cell((xz(a) + xz(b)) * 0.5))
+            .or_default()
+            .push(index);
+    }
+
+    let ends_match = |p: Vec3, q: Vec3| {
+        xz(p).distance_squared(xz(q)) <= STITCH_DISTANCE * STITCH_DISTANCE
+            && (p.y - q.y).abs() <= max_step + 1e-3
+    };
+    let mut joined = vec![false; open_edges.len()];
+    let mut pairs = Vec::new();
+    for (index, open) in open_edges.iter().enumerate() {
+        if joined[index] {
+            continue;
+        }
+        let (a, b) = edge_ends(*open);
+        if xz(a).distance_squared(xz(b)) <= STITCH_DISTANCE * STITCH_DISTANCE {
+            continue;
+        }
+        let home = cell((xz(a) + xz(b)) * 0.5);
+        let candidate = (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| home + IVec2::new(dx, dy)))
+            .filter_map(|key| buckets.get(&key))
+            .flatten()
+            .copied()
+            .find(|&other| {
+                if other == index || joined[other] || open_edges[other].0 == open.0 {
+                    return false;
+                }
+                let (c, d) = edge_ends(open_edges[other]);
+                (ends_match(a, d) && ends_match(b, c)) || (ends_match(a, c) && ends_match(b, d))
+            });
+        if let Some(other) = candidate {
+            joined[index] = true;
+            joined[other] = true;
+            pairs.push((*open, open_edges[other]));
+        }
+    }
+    pairs
 }

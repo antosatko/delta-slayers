@@ -4,29 +4,35 @@ use bevy::{
     feathers::controls::{FeathersCheckbox, FeathersNumberInput, NumberInputValue},
     prelude::*,
     ui::Checked,
+    ui_widgets::SliderValue,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
+use delta_slayers_ui::{CarbonStrings, CarbonText};
+
 use crate::{
+    app::state::AppState,
     gameplay::{
+        bundles::NearbyBundle,
         exploration::{
             ActiveExplorationMap, Biome, ExplorationTile, NearbyExplorationPortal,
             TILE_RADIUS_METERS, UnreachableTile, hex_center, world_to_axial,
         },
-        inventory::InventoryModel,
         pickups::NearbyPickup,
         player::{Player, PlayerSettings},
-        zones::{NearbyZone, TriggerBox, VisitedZones},
+        zones::{NearbyZone, TriggerBox},
     },
     ui::{
         components::{
-            DeveloperSettingsContentRoot, DeveloperSettingsPanelState, ExplorationDebugInfoText,
-            ExplorationDebugPanelRoot, ExplorationDebugPanelState, ExplorationParameterControl,
-            ExplorationSetupTileCountText, ExplorationSetupViewModel, FastTravelButton,
-            FastTravelMenu, MinimapExplorationDot, MinimapZoneDot, OverlayRoot,
-            PlayerSettingControl, PlayerSettingToggle, PopupRoot,
+            DeveloperSettingsContentRoot, DeveloperSettingsPanelState, DeveloperSettingsToggle,
+            ExplorationDebugInfoText, ExplorationDebugPanelRoot, ExplorationDebugPanelState,
+            ExplorationParameterControl, ExplorationSetupTileCountText, ExplorationSetupViewModel,
+            MinimapExplorationDot, MinimapZoneDot, OverlayRoot, PlayerSettingControl,
+            PlayerSettingToggle, PopupRoot, UiScaleSlider,
         },
+        screens::settings::developer_toggle_label,
         stack::{UiLayer, UiStack},
+        strings::number,
     },
 };
 
@@ -58,38 +64,17 @@ pub fn popup_visibility_system(
     nearby: Res<NearbyZone>,
     nearby_portal: Res<NearbyExplorationPortal>,
     nearby_pickup: Res<NearbyPickup>,
+    nearby_bundle: Res<NearbyBundle>,
     ui: Res<UiStack>,
     mut popups: Query<&mut Visibility, With<PopupRoot>>,
 ) {
-    let visible = (nearby.0.is_some() || nearby_portal.0.is_some() || nearby_pickup.0.is_some())
+    let visible = (nearby.0.is_some()
+        || nearby_portal.0.is_some()
+        || nearby_pickup.0.is_some()
+        || nearby_bundle.0.is_some())
         && ui.is_empty();
     for mut visibility in &mut popups {
         visibility.set_if_neq(shown(visible));
-    }
-}
-
-fn fast_travel_available(
-    ui: &UiStack,
-    active_map: &ActiveExplorationMap,
-    inventory: &InventoryModel,
-) -> bool {
-    ui.inventory_open() && active_map.0.is_none() && inventory.can_use_portal()
-}
-
-pub fn fast_travel_menu_visibility_system(
-    ui: Res<UiStack>,
-    active_map: Res<ActiveExplorationMap>,
-    inventory: Res<InventoryModel>,
-    visited: Res<VisitedZones>,
-    mut menus: Query<&mut Visibility, (With<FastTravelMenu>, Without<FastTravelButton>)>,
-    mut buttons: Query<(&FastTravelButton, &mut Visibility), Without<FastTravelMenu>>,
-) {
-    let available = fast_travel_available(&ui, &active_map, &inventory);
-    for mut visibility in &mut menus {
-        visibility.set_if_neq(shown(available));
-    }
-    for (button, mut visibility) in &mut buttons {
-        visibility.set_if_neq(shown(available && visited.0.contains(&button.0)));
     }
 }
 
@@ -100,6 +85,7 @@ pub fn exploration_debug_panel_projection(
     mut was_active: Local<bool>,
     mut panels: Query<&mut Visibility, With<ExplorationDebugPanelRoot>>,
     mut labels: Query<&mut Text, With<ExplorationDebugInfoText>>,
+    strings: Res<CarbonStrings>,
 ) {
     let is_active = active_map.0.is_some();
 
@@ -109,16 +95,21 @@ pub fn exploration_debug_panel_projection(
         if let Some(map) = active_map.0 {
             let config = map.config;
             let tile_count = 1 + 3 * config.radius * (config.radius + 1);
-            let details = format!(
-                "Seed: {}\nHex radius: {} ({} tiles)\nTile radius: {:.2} m\nHeight multiplier: {:.2}\nMaximum jump: {:.2} m\nTerrain frequency: {:.3}\nBiome scale: {:.3}",
-                map.seed,
-                config.radius,
-                tile_count,
-                TILE_RADIUS_METERS,
-                config.height_multiplier,
-                config.max_jump_height,
-                config.terrain_frequency,
-                config.biome_scale,
+            let details = strings.plain(
+                "exploration.debug_details",
+                &[
+                    ("seed", number(map.seed)),
+                    ("radius", number(config.radius)),
+                    ("tiles", number(tile_count)),
+                    ("tile_radius", number(format!("{TILE_RADIUS_METERS:.2}"))),
+                    ("height", number(format!("{:.2}", config.height_multiplier))),
+                    ("jump", number(format!("{:.2}", config.max_jump_height))),
+                    (
+                        "frequency",
+                        number(format!("{:.3}", config.terrain_frequency)),
+                    ),
+                    ("biome", number(format!("{:.3}", config.biome_scale))),
+                ],
             );
 
             for mut label in &mut labels {
@@ -148,16 +139,26 @@ pub fn exploration_setup_projection(
     >,
     mut summaries: Query<&mut Text, With<ExplorationSetupTileCountText>>,
     added: Query<(), Added<ExplorationSetupTileCountText>>,
+    strings: Res<CarbonStrings>,
 ) {
-    if !view_model.is_changed() && added.is_empty() {
+    if !view_model.is_changed() && !strings.is_changed() && added.is_empty() {
         return;
     }
 
     let config = view_model.config;
     let tile_count = 1 + 3 * config.radius * (config.radius + 1);
-    let summary = format!(
-        "{tile_count} hexes · approx. {:.0} world units across",
-        config.radius as f32 * TILE_RADIUS_METERS * 3.0
+    let summary = strings.plain(
+        "exploration.map_summary",
+        &[
+            ("tiles", number(tile_count)),
+            (
+                "across",
+                number(format!(
+                    "{:.0}",
+                    config.radius as f32 * TILE_RADIUS_METERS * 3.0
+                )),
+            ),
+        ],
     );
     for mut text in &mut summaries {
         if text.0 != summary {
@@ -191,44 +192,87 @@ pub fn exploration_setup_projection(
     }
 }
 
-fn developer_settings_visible(ui: &UiStack, state: &mut DeveloperSettingsPanelState) -> bool {
-    if !ui.contains(UiLayer::Settings) {
-        if state.expanded {
-            state.expanded = false;
-        }
-        return false;
+/// Whether Settings is showing: the in-game window or the main menu's screen.
+fn settings_open(ui: &UiStack, state: AppState) -> bool {
+    match state {
+        AppState::InGame => ui.contains(UiLayer::Settings),
+        AppState::Settings => true,
+        _ => false,
     }
-    state.expanded
 }
 
+/// Shows the Developer section while it is expanded and names what its
+/// toggle does; it collapses whenever Settings is not showing.
 pub fn developer_settings_projection(
     ui: Res<UiStack>,
+    app_state: Res<State<AppState>>,
     mut state: ResMut<DeveloperSettingsPanelState>,
-    mut content: Query<&mut Visibility, With<DeveloperSettingsContentRoot>>,
+    mut content: Query<&mut Node, With<DeveloperSettingsContentRoot>>,
+    mut toggles: Query<&mut CarbonText, With<DeveloperSettingsToggle>>,
 ) {
-    let visible = developer_settings_visible(&ui, &mut state);
-    for mut visibility in &mut content {
-        visibility.set_if_neq(shown(visible));
+    if !settings_open(&ui, *app_state.get()) && state.expanded {
+        state.expanded = false;
+    }
+    let display = if state.expanded {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for mut node in &mut content {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    let label = developer_toggle_label(state.expanded);
+    for mut text in &mut toggles {
+        if text.0 != label {
+            text.0 = label;
+        }
+    }
+}
+
+/// Applies the UI scale setting, but not while the left mouse button is
+/// held: dragging the UI scale slider would otherwise resize the slider
+/// under the pointer on every step.
+pub fn apply_ui_scale(
+    settings: Res<PlayerSettings>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut scale: ResMut<UiScale>,
+) {
+    if mouse.pressed(MouseButton::Left) {
+        return;
+    }
+    if scale.0 != settings.ui_scale {
+        scale.0 = settings.ui_scale;
     }
 }
 
 pub fn player_settings_projection(
     settings: Res<PlayerSettings>,
+    cheats: Res<crate::gameplay::facts::CheatSettings>,
     controls: Query<(Entity, &PlayerSettingControl, &NumberInputValue), With<FeathersNumberInput>>,
     toggles: Query<(Entity, &PlayerSettingToggle, Has<Checked>), With<FeathersCheckbox>>,
-    added: Query<(), Added<PlayerSettingControl>>,
+    sliders: Query<(Entity, &SliderValue), With<UiScaleSlider>>,
+    added: Query<(), Or<(Added<PlayerSettingControl>, Added<UiScaleSlider>)>>,
+    added_toggles: Query<(), Added<PlayerSettingToggle>>,
     mut commands: Commands,
 ) {
-    if !settings.is_changed() && added.is_empty() {
+    if !settings.is_changed()
+        && !cheats.is_changed()
+        && added.is_empty()
+        && added_toggles.is_empty()
+    {
         return;
+    }
+    let percent = settings.ui_scale * 100.0;
+    for (entity, value) in &sliders {
+        if value.0 != percent {
+            commands.entity(entity).insert(SliderValue(percent));
+        }
     }
     for (entity, control, current) in &controls {
         let value = match control {
-            PlayerSettingControl::PanSensitivity => settings.camera_pan_sensitivity,
-            PlayerSettingControl::ZoomSensitivity => settings.camera_zoom_sensitivity,
-            PlayerSettingControl::PitchSensitivity => settings.camera_pitch_sensitivity,
-            PlayerSettingControl::WalkSpeed => settings.walk_speed,
-            PlayerSettingControl::SprintSpeed => settings.sprint_speed,
+            PlayerSettingControl::ZoomSpeed => settings.camera_zoom_speed,
         };
         let next = NumberInputValue::F32(value);
         if *current != next {
@@ -239,6 +283,9 @@ pub fn player_settings_projection(
     for (entity, control, is_checked) in &toggles {
         let should_be_checked = match control {
             PlayerSettingToggle::CameraAutoLock => settings.camera_auto_lock,
+            PlayerSettingToggle::Navigation => settings.navigation_enabled,
+            PlayerSettingToggle::AutoPickupBundles => settings.auto_pickup_bundles,
+            PlayerSettingToggle::RevealAll => cheats.reveal_all,
         };
         if is_checked != should_be_checked {
             if should_be_checked {
@@ -530,19 +577,13 @@ mod developer_settings_tests {
     use super::*;
 
     #[test]
-    fn developer_settings_hide_and_collapse_when_settings_close() {
+    fn settings_count_as_open_in_game_only_while_the_window_is() {
         let mut ui = UiStack::default();
-        let mut state = DeveloperSettingsPanelState { expanded: true };
-
-        assert!(!developer_settings_visible(&ui, &mut state));
-        assert!(!state.expanded);
+        assert!(!settings_open(&ui, AppState::InGame));
+        assert!(settings_open(&ui, AppState::Settings));
+        assert!(!settings_open(&ui, AppState::MainMenu));
 
         ui.push(UiLayer::Settings);
-        state.expanded = true;
-        assert!(developer_settings_visible(&ui, &mut state));
-
-        ui.remove(UiLayer::Settings);
-        assert!(!developer_settings_visible(&ui, &mut state));
-        assert!(!state.expanded);
+        assert!(settings_open(&ui, AppState::InGame));
     }
 }

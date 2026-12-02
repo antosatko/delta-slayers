@@ -1,4 +1,5 @@
 pub mod state;
+pub mod storage;
 
 use bevy::{
     feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
@@ -13,7 +14,15 @@ use crate::{gameplay::GameplayPlugin, ui::UiPlugin};
 /// Builds and runs the Bevy application.
 pub fn run() {
     App::new()
-        .add_plugins(DefaultPlugins)
+        // Closing the window during play saves first
+        // (`gameplay::systems::exit_on_window_close`).
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            close_when_requested: false,
+            ..default()
+        }))
+        // After DefaultPlugins so the choice is logged; before every plugin
+        // that reads saved files.
+        .insert_resource(storage::setup())
         .add_systems(Startup, maximize_primary_window)
         .add_plugins(SkeinPlugin::default())
         .insert_resource(ClearColor(Color::srgb(0.53, 0.78, 0.98)))

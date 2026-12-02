@@ -1,0 +1,493 @@
+{
+  "$schema": "./strings.schema.json",
+  "$language": "English",
+  "carbon": {
+    "close": "Close",
+    "related": "Related",
+    "open_in_glossary": "Open in glossary",
+    "unknown_title": "Unknown",
+    "category": {
+      "tip": "Tip",
+      "guide": "Screen guide"
+    },
+    "gear_slot": "Equipment slot. Drag an item here to wear it, or drag it back to the bag to take it off."
+  },
+  "menu": {
+    "title": "Delta Slayers",
+    "continue": "Continue",
+    "new_game": "New game",
+    "settings": "Settings",
+    "load_save": "Load Save",
+    "credits": "Credits",
+    "not_ready": "Not available yet: this screen is still being made.",
+    "exit": "Exit to Desktop"
+  },
+  "creation": {
+    "title": "New game",
+    "help": "Choose who to play. The choice is saved with the game; start a new game to play the other character.",
+    "choose": "Choose your character",
+    "same_rules": "The characters look different but play the same for now.",
+    "begin": "Begin"
+  },
+  "character": {
+    "dr-korba": {
+      "name": "Dr. Korba",
+      "description": "A doctor in a white coat who walks with a cane."
+    },
+    "four-dice": {
+      "name": "4Dice",
+      "description": "A stout fighter in a patched tunic, never far from a knife."
+    }
+  },
+  "placeholder": {
+    "load_title": "Load Save",
+    "load_text": "Saved-game selection and loading are not connected yet.",
+    "credits_title": "Credits",
+    "credits_text": "Project credits and acknowledgements will be listed here."
+  },
+  "loading": {
+    "caption_1": "Loading the revolution… Marx is taking his sweet time.",
+    "caption_2": "The workers of the world are reuniting. Please wait.",
+    "caption_3": "Rebooting communism…",
+    "caption_4": "Marx.exe has stopped responding. Obama is on it.",
+    "caption_5": "From each according to his loading speed, to each according to his patience.",
+    "caption_6": "Resurrecting the class struggle…"
+  },
+  "settings": {
+    "title": "Settings",
+    "help": "Changes apply immediately and are kept for your next session.",
+    "keybinds": "Keybinds",
+    "restore": "Restore defaults",
+    "restore_confirm": "Click again to restore defaults",
+    "language": "Language",
+    "interface": "Interface",
+    "ui_scale": "UI scale (%)",
+    "ui_scale_tip": "Size of all text and windows. The new size applies when you release the slider.",
+    "controls": "Controls",
+    "language_tip": "The language of game text. Text a translation lacks is shown in English.",
+    "camera": "Camera",
+    "zoom": "Zoom speed",
+    "zoom_tip": "How fast the scroll wheel zooms and tilts the camera.",
+    "auto_lock": "Auto-lock camera while moving",
+    "auto_lock_tip": "Recenters the camera when keyboard or click movement begins.",
+    "movement": "Movement",
+    "navigation": "Navigation",
+    "navigation_tip": "Click-to-move routes around obstacles. When off, the player walks straight toward the clicked point.",
+    "auto_pickup": "Auto pick up bundles",
+    "auto_pickup_tip": "Walking up to a bundle that fits your capacity picks it up. A bundle you dropped waits until you have walked away and come back.",
+    "developer_show": "Show developer settings",
+    "developer_hide": "Hide developer settings",
+    "developer": "Developer",
+    "developer_tip": "Experimental controls for debugging the current session. Only debug builds have them.",
+    "toggle_debug": "Toggle exploration debug panel",
+    "reset_camera": "Reset free-camera offset",
+    "reveal_all": "Reveal all progress (cheat)",
+    "reveal_all_tip": "Shows every glossary term and all blacked-out or hidden reference text, as if every world fact were known. Applies everywhere until the game is closed; it does not change the save."
+  },
+  "keybinds": {
+    "title": "Keybinds",
+    "help": "Select a binding, then press a key or mouse button. Each action has two bindings. Delete clears the selected one and Escape cancels. Choosing a key another action uses swaps the two. Escape and the left mouse button are fixed. Changes are saved at once.",
+    "action": "Action",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "fixed": "Fixed",
+    "fixed_menu": "Game menu, close window, cancel",
+    "fixed_menu_input": "Escape",
+    "fixed_click": "Move to cursor, use the interface",
+    "fixed_click_input": "Left mouse",
+    "reset": "Reset to defaults",
+    "reset_confirm": "Click again to reset all keys",
+    "capture": "Press a key...",
+    "idle": "Select a binding to change it.",
+    "waiting": "Press a key or mouse button for {action}. Delete clears it, Escape cancels.",
+    "cleared": "Cleared a binding for {action}.",
+    "restored": "All bindings restored to their defaults.",
+    "not_bindable": "{input} cannot be bound.",
+    "moved": "{input} now does {action}. {previous} has no key in that slot now.",
+    "swapped": "{input} now does {action}, and {previous} now uses {replacement}.",
+    "assigned": "{input} now does {action}.",
+    "unbound": "(unbound)",
+    "unbound_warning": "No key for: {actions}. Bind one so you can play."
+  },
+  "action": {
+    "move-forward": "Move forward",
+    "move-backward": "Move backward",
+    "move-left": "Move left",
+    "move-right": "Move right",
+    "sprint": "Sprint",
+    "interact": "Interact",
+    "back": "Back (opens the inventory when no window is open)",
+    "inventory": "Inventory (also over other windows)",
+    "fast-travel": "Fast travel",
+    "glossary": "Glossary",
+    "pause": "Pause",
+    "save-and-quit": "Save and quit to menu",
+    "camera-pan": "Pan camera (hold and drag)",
+    "bulk-ten": "Move or trade 10 items (hold)",
+    "bulk-hundred": "Move or trade 100 items (hold)"
+  },
+  "binding": {
+    "key": {
+      "up": "Up",
+      "down": "Down",
+      "left": "Left",
+      "right": "Right",
+      "space": "Space",
+      "enter": "Enter",
+      "tab": "Tab",
+      "backspace": "Backspace",
+      "delete": "Delete",
+      "insert": "Insert",
+      "home": "Home",
+      "end": "End",
+      "page-up": "Page Up",
+      "page-down": "Page Down",
+      "shift-left": "Left Shift",
+      "shift-right": "Right Shift",
+      "control-left": "Left Ctrl",
+      "control-right": "Right Ctrl",
+      "alt-left": "Left Alt",
+      "alt-right": "Right Alt",
+      "caps-lock": "Caps Lock"
+    },
+    "mouse": {
+      "right": "Right mouse",
+      "middle": "Middle mouse",
+      "back": "Mouse back",
+      "forward": "Mouse forward"
+    }
+  },
+  "game_menu": {
+    "title": "Game menu",
+    "help": "The current session is suspended while this menu is open.",
+    "continue": "Continue",
+    "settings": "Settings",
+    "glossary": "Glossary",
+    "exit_main": "Exit to main menu",
+    "exit_desktop": "Exit to desktop"
+  },
+  "pause": {
+    "title": "Paused",
+    "help": "The game is paused. Close this window or press {key-pause} to resume.",
+    "open_menu": "Open game menu"
+  },
+  "prompt": {
+    "interact": "Interact",
+    "use": "Use",
+    "portal_enter": "Enter the wilderness",
+    "portal_return": "Return to town",
+    "gather": "Gather {resource}",
+    "bundle": "Open bundle",
+    "visit": "Visit the {zone}"
+  },
+  "travel": {
+    "title": "Fast travel",
+    "help": "Travel at once to a town location you have visited. {key-fast-travel} opens and closes this window.",
+    "shop": "Shop",
+    "guild": "Guild",
+    "none": "No destinations yet. Places you visit in town appear here.",
+    "blocked_wilderness": "Return to town to fast travel.",
+    "blocked_heavy": "You are over capacity. Drop or sell something to fast travel."
+  },
+  "guild": {
+    "title": "Guild",
+    "help_title": "Guild board",
+    "help": "Guild contracts and party services will be shown here when those systems are implemented.",
+    "not_available": "Not available yet",
+    "board": "Guild board",
+    "no_contracts": "No contracts are posted.",
+    "services": "Party services",
+    "services_text": "Party services are not implemented yet."
+  },
+  "exploration": {
+    "title": "Explore the wilderness",
+    "help_title": "Exploration setup",
+    "help": "Adjust the map before entering. Seed 0 is always random; Randomize seed picks a value you can reuse.",
+    "seed": "Seed",
+    "seed_tip": "0 = random; a positive value reproduces the same map",
+    "radius": "Hex radius",
+    "radius_tip": "Tiles from the center to each edge (8–32)",
+    "tile_radius": "Tile radius: 6 m (fixed)",
+    "height": "Height multiplier",
+    "height_tip": "Maximum terrain elevation scale",
+    "jump": "Maximum jump height (m)",
+    "jump_tip": "Largest elevation difference the player can jump between adjacent tiles",
+    "frequency": "Terrain frequency",
+    "frequency_tip": "Scale of hills and elevation features",
+    "biome": "Biome scale",
+    "biome_tip": "Scale of woodland, grassland, and dryland regions",
+    "map_size": "Estimated map size",
+    "map_summary": "{tiles} hexes, about {across} world units across",
+    "randomize": "Randomize seed",
+    "reset": "Reset",
+    "generate": "Generate map",
+    "debug_title": "Exploration settings (DEV)",
+    "debug_hide": "Hide details",
+    "debug_details": "Seed: {seed}\nHex radius: {radius} ({tiles} tiles)\nTile radius: {tile_radius} m\nHeight multiplier: {height}\nMaximum jump: {jump} m\nTerrain frequency: {frequency}\nBiome scale: {biome}"
+  },
+  "inventory": {
+    "title": "Inventory",
+    "help_title": "Carried inventory",
+    "help": "Everything you carry counts toward your [capacity]; items of a kind stack without limit. Drag a stack onto a gear slot to wear it, or back onto the bag to take it off. From the keyboard, press Enter on an item to pick it up, then Enter on a slot or the bag to put it there. To leave goods behind, press Drop items, click what to drop, then press Drop. {key-inventory} opens and closes the inventory; {key-back} or Escape closes the top window.",
+    "capacity": "Capacity",
+    "capacity_value": "Capacity: {used} / {max}",
+    "over_capacity": "Over capacity by {amount}",
+    "within_capacity": "Within capacity",
+    "character": "Character",
+    "resources": "Resources",
+    "carried": "Carried items",
+    "drop_open": "Drop items",
+    "drop": "Drop",
+    "drop_cancel": "Cancel",
+    "to_drop": "To drop",
+    "drop_empty": "Click items or resources to mark them to drop: one at a time, ten with {key-bulk-ten}, a hundred with {key-bulk-hundred}. You can also drag whole stacks here.",
+    "drop_hint": "Click something marked to keep it ({key-bulk-ten} and {key-bulk-hundred} take ten or a hundred). Drop leaves the marked goods behind in a bundle on the ground; Cancel or closing the inventory keeps them.",
+    "drop_capacity": "Dropping {capacity} capacity"
+  },
+  "gear": {
+    "head": "Head",
+    "neck": "Neck",
+    "shoulders": "Shoulders",
+    "torso": "Torso",
+    "right_arm": "Right arm",
+    "left_arm": "Left arm",
+    "legs": "Legs",
+    "boots": "Boots"
+  },
+  "item": {
+    "bolaso": {
+      "title": "Bolas",
+      "body": [
+        "Two iron weights on a length of chain, made for throwing."
+      ],
+      "effects": [
+        "Tangles the legs of whatever it hits."
+      ]
+    },
+    "lahvicka": {
+      "title": "Flask",
+      "body": [
+        "A round glass flask of something purple and fizzy."
+      ],
+      "effects": [
+        "Restores some health when drunk."
+      ]
+    },
+    "sekacek": {
+      "title": "Cleaver",
+      "body": [
+        "A heavy kitchen cleaver that has seen more than kitchens."
+      ],
+      "effects": [
+        "Cuts through light armour."
+      ]
+    },
+    "vidlicka": {
+      "title": "Golden fork",
+      "body": [
+        "A three-pronged fork of solid gold, far too fine for supper."
+      ],
+      "effects": [
+        "Strikes three times as often as it misses.",
+        "Its shine draws every eye, friend or foe."
+      ]
+    },
+    "category": "{rarity} item",
+    "facts_title": "Item record",
+    "rarity_label": "Rarity",
+    "capacity": "Capacity",
+    "effect": "Effect: {effect}",
+    "rarity": {
+      "common": "Common",
+      "uncommon": "Uncommon",
+      "rare": "Rare",
+      "epic": "Epic"
+    },
+    "stat": {
+      "attack": "Attack",
+      "defense": "Defense",
+      "vitality": "Vitality",
+      "luck": "Luck"
+    }
+  },
+  "placeholder_resource": {
+    "iron": "Iron",
+    "herbs": "Herbs",
+    "crystal": "Crystal",
+    "bone": "Bone",
+    "leather": "Leather",
+    "category": "Placeholder resource",
+    "body": "A resource planned for later in development, shown only to preview the inventory layout. It cannot be obtained yet. See [resources]."
+  },
+  "shop": {
+    "title": "Shop",
+    "help_title": "Merchant",
+    "help": "Each button buys or sells one unit; hold {key-bulk-ten} for ten or {key-bulk-hundred} for a hundred. Buttons show the gold that changes hands: − (in red) is what you pay, + (in green) what you earn. A resource also shows the change to your capacity: + for added weight, − for weight you shed. Purchases may take you over capacity; sell or leave goods to recover. Hover a coin or resource to see what it is and how to get it.",
+    "balance": "Balance",
+    "stock": "Merchant stock",
+    "goods": "Your goods",
+    "no_goods": "You are not carrying any items to sell.",
+    "resources": "Resources",
+    "items": "Items",
+    "price": "{price} {gold}",
+    "stock_left": "{stock} left, {capacity} capacity",
+    "owned": "{owned} owned, {capacity} capacity",
+    "sold_out": "Sold out",
+    "not_wanted": "Not wanted"
+  },
+  "glossary": {
+    "discovered": "{count} of {total} terms discovered",
+    "gold": {
+      "title": "Gold",
+      "category": "Resource / Currency",
+      "body": [
+        "Coins the [merchant](shop) takes for every trade. They weigh almost nothing, so carrying a lot barely affects your [capacity].",
+        "Collect gold from [pickups] in the world, or sell [wood], [stone] and items at the shop."
+      ],
+      "facts_title": "Resource record",
+      "facts": [
+        "Weight | 100 coins per capacity unit",
+        "Sources | Pickups, selling goods",
+        "Used for | Buying at the shop"
+      ]
+    },
+    "wood": {
+      "title": "Wood",
+      "category": "Resource / Material",
+      "body": [
+        "Common building material. Each piece counts toward your [capacity].",
+        "Gather it from wood [pickups], or buy it at the [shop]. {hide traded-at-shop: The merchant also buys it for [gold].}"
+      ],
+      "facts_title": "Resource record",
+      "facts": [
+        "Weight | 1 capacity unit each",
+        "Sources | Pickups, the shop"
+      ]
+    },
+    "stone": {
+      "title": "Stone",
+      "category": "Resource / Material",
+      "body": [
+        "Sturdy building material, heavier to carry than [wood].",
+        "Gather it from stone [pickups], or buy it at the [shop]. {hide traded-at-shop: The merchant also buys it for [gold].}"
+      ],
+      "facts_title": "Resource record",
+      "facts": [
+        "Weight | 1.5 capacity units each",
+        "Sources | Pickups, the shop"
+      ]
+    },
+    "capacity": {
+      "title": "Capacity",
+      "category": "Inventory rule",
+      "body": [
+        "How much you can carry. Every [resource](resources) and item you hold adds its weight.",
+        "{censor exceeded-capacity: Over capacity you cannot move, use [portals], or [fast travel] until you drop or sell something. [Pickups] that would take you over are refused, but purchases at the [shop] are not.}"
+      ],
+      "facts_title": "Inventory rule",
+      "facts": [
+        "Limit | 100 capacity units",
+        "Over the limit | Movement and travel blocked",
+        "Pickups | Refused past the limit",
+        "Purchases | Allowed past the limit"
+      ]
+    },
+    "shop": {
+      "title": "Shop",
+      "category": "Location / Town",
+      "body": [
+        "The merchant sells [wood], [stone] and a few items, and buys your goods. Every trade is paid in [gold].",
+        "Stand inside the shop and press {key-interact} to trade. Stock is restored each session. Buying can take you over [capacity]."
+      ],
+      "facts_title": "Location record",
+      "facts": [
+        "Currency | Gold",
+        "Open with | {key-interact} inside the shop"
+      ]
+    },
+    "pickups": {
+      "title": "Pickups",
+      "category": "World object",
+      "body": [
+        "Objects in the world you can gather from. Stand next to one and press {key-interact} to take one [gold], [wood] or [stone].",
+        "Some run out, others refill after a short cooldown. A pickup is refused if it would take you over [capacity]."
+      ]
+    },
+    "resources": {
+      "title": "Resources",
+      "category": "Inventory",
+      "body": [
+        "Resources stack by type, and their quantities count toward your [capacity].",
+        "Current resources are [gold], [wood] and [stone]. Dimmed entries are placeholders for resources planned later."
+      ]
+    },
+    "fast-travel": {
+      "title": "Fast travel",
+      "category": "Travel",
+      "body": [
+        "Travel at once to a town location you have already visited, such as the [shop]. Press {key-fast-travel} to choose where to go.",
+        "Fast travel is unavailable in the wilds beyond the [portals] and while you are over [capacity]."
+      ],
+      "facts_title": "Travel rule",
+      "facts": [
+        "Destinations | Visited town locations",
+        "Open with | {key-fast-travel}, in town"
+      ]
+    },
+    "portals": {
+      "title": "Portals",
+      "category": "Travel / World object",
+      "body": [
+        "A portal in town leads to a generated wilderness map. Stand at it and press {key-interact} to set up the map (seed, size and terrain) before entering.",
+        "{censor entered-wilderness: A return portal in the wilderness takes you back to where you left town.}",
+        "Portals cannot be used while you are over [capacity]."
+      ],
+      "facts_title": "Travel rule",
+      "facts": [
+        "Open with | {key-interact} at the portal",
+        "Over capacity | Portals blocked"
+      ]
+    },
+    "window": {
+      "title": "Glossary",
+      "help": "Game terms you have discovered. Select a term to read about it, or type in the search field to narrow the list. Blacked-out text and missing terms appear as you make progress. Highlighted words open their reference card; its Open in glossary action, or {key-glossary} while a card is open, shows that term here.",
+      "terms": "Terms",
+      "search": "Search terms",
+      "no_matches": "No terms match your search."
+    }
+  },
+  "notice": {
+    "bought": "Bought {count} {good} for {price} {gold}.",
+    "sold": "Sold {count} {good} for {price} {gold}.",
+    "not_enough_gold": "Not enough {gold}: {good} costs {price} {gold}.",
+    "out_of_stock": "{good} is sold out.",
+    "nothing_to_sell": "You have no {good} to sell.",
+    "unknown_offer": "That offer is no longer available.",
+    "not_at_shop": "Step inside the [shop] to trade.",
+    "picked_up": "Picked up 1 {resource}.",
+    "bundle_picked_up": "Picked up a bundle.",
+    "pickup_too_heavy": "Too heavy to pick up {resource}. Make room first.",
+    "pickup_cooldown": "Nothing to gather yet.",
+    "over_capacity": "Over [capacity]: you cannot move or travel until you drop or sell something.",
+    "capacity_restored": "Within [capacity] again.",
+    "too_heavy_to_move": "Too heavy to move: you are over [capacity]. Drop or sell something first.",
+    "too_heavy_for_portal": "Too heavy to use the portal: you are over [capacity]. Drop or sell something first.",
+    "fast_travel_too_heavy": "Too heavy to [fast travel].",
+    "fast_travel_in_wilderness": "Return to town before [fast travelling](fast-travel).",
+    "fast_travel_unknown_destination": "That destination is not available.",
+    "repeats": " (×{count})"
+  },
+  "bundle": {
+    "title": "Bundle",
+    "help_title": "Bundle on the ground",
+    "help": "Goods you or others left behind. Take a good with its Take button (hold {key-bulk-ten} for ten, {key-bulk-hundred} for a hundred), or Take all. Taking may put you over capacity. Goods you drop next to a bundle join it. With Auto pick up bundles on in Settings, walking up to a bundle that fits your capacity picks it up; one you dropped only after you have walked away and come back.",
+    "resources": "Resources",
+    "items": "Items",
+
+    "take": "Take",
+    "take_all": "Take all",
+    "weight": "Weighs {capacity}",
+    "fits": "All of it fits in your inventory.",
+    "too_heavy": "Taking all of it puts you {amount} over capacity."
+  }
+}

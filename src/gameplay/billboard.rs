@@ -1,6 +1,13 @@
 use bevy::prelude::*;
 
 const BILLBOARD_VIEW_TILT: f32 = 0.35;
+
+/// Alpha mode of camera-facing sprites (player, NPCs, bundles). Masking
+/// discards transparent texels and draws the rest opaque, writing depth, so
+/// overlapping billboards hide each other by distance per pixel. Blending
+/// would skip depth writes and draw them in submission order instead. The
+/// sprites have hard edges, so the mask loses nothing.
+pub const BILLBOARD_ALPHA_MODE: AlphaMode = AlphaMode::Mask(0.5);
 const SQUASH_SMOOTHING: f32 = 12.0;
 const SQUASH_FULL_INTENSITY_SPEED: f32 = 3.0;
 const SQUASH_MAX_ANIMATED_SPEED: f32 = 40.0;

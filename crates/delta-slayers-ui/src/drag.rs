@@ -25,8 +25,8 @@ const VISIBLE_TOP_BAND: f32 = 56.0;
 const VISIBLE_WIDTH: f32 = 160.0;
 
 /// A node that can be moved by dragging one of its `CarbonDragHandle`
-/// descendants. `offset` is in logical pixels from the node's laid-out position,
-/// which is centred in its parent.
+/// descendants. `offset` is in UI units (logical pixels at a `UiScale` of 1)
+/// from the node's laid-out position, which is centred in its parent.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct CarbonDraggable {
     pub offset: Vec2,
@@ -74,6 +74,7 @@ pub(crate) fn drag_windows(
     buttons: Query<(), With<Button>>,
     parents: Query<&ChildOf>,
     mut draggables: Query<&mut CarbonDraggable>,
+    ui_scale: Res<UiScale>,
 ) {
     let handle = drag.entity;
     if drag.button != PointerButton::Primary || !handles.contains(handle) {
@@ -106,7 +107,17 @@ pub(crate) fn drag_windows(
     };
 
     if let Ok(mut draggable) = draggables.get_mut(window) {
-        draggable.offset += drag.delta;
+        draggable.offset += pointer_delta_in_ui_units(drag.delta, ui_scale.0);
+    }
+}
+
+/// The pointer moves in logical pixels, but UI units are scaled by
+/// `UiScale`; dividing keeps the window under the pointer at any UI scale.
+fn pointer_delta_in_ui_units(delta: Vec2, ui_scale: f32) -> Vec2 {
+    if ui_scale > 0.0 && ui_scale.is_finite() {
+        delta / ui_scale
+    } else {
+        delta
     }
 }
 
@@ -168,6 +179,17 @@ mod tests {
 
     fn top_left(offset: Vec2) -> Vec2 {
         (SCREEN - WINDOW) * 0.5 + offset
+    }
+
+    #[test]
+    fn windows_follow_the_pointer_at_any_ui_scale() {
+        let delta = Vec2::new(30.0, -12.0);
+        for scale in [0.75, 1.0, 1.5] {
+            // An offset of d UI units moves the window d * scale pixels.
+            let moved = pointer_delta_in_ui_units(delta, scale) * scale;
+            assert!((moved - delta).length() < 1e-4, "scale {scale}");
+        }
+        assert_eq!(pointer_delta_in_ui_units(delta, 0.0), delta);
     }
 
     #[test]

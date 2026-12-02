@@ -1,4 +1,4 @@
-use super::camera::{CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE};
+use super::camera::{CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, CAMERA_PITCH_PER_SCROLL_LINE};
 use super::*;
 use super::{destination::*, movement::*};
 
@@ -249,7 +249,7 @@ fn middle_drag_pan_accumulates_from_existing_camera_position() {
 
 #[test]
 fn scroll_tilt_uses_the_default_configurable_increment_and_previous_range() {
-    let sensitivity = PlayerSettings::default().camera_pitch_sensitivity;
+    let sensitivity = CAMERA_PITCH_PER_SCROLL_LINE * PlayerSettings::default().camera_zoom_speed;
     let tilted = camera_pitch_after_scroll(CAMERA_DEFAULT_PITCH, 1.0, sensitivity);
 
     assert!((tilted - (CAMERA_DEFAULT_PITCH + 0.02)).abs() < 1e-6);

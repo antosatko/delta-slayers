@@ -9,6 +9,8 @@ use super::terrain::{biome_at, cell_random, terrain_height, terrain_surface_heig
 use super::{Biome, ExplorationPortal, ExplorationReturnPortal, ExplorationTile, UnreachableTile};
 
 const TILE_MODEL_SOURCE_RADIUS: f32 = 5.0;
+/// Horizontal half-extent of the return portal's interaction volume.
+const RETURN_PORTAL_HALF_WIDTH: f32 = 3.0;
 const TILE_VARIANT_SALT: u64 = 0xA24B_5F31_7C91_02D7;
 const OBJECT_SPAWN_SALT: u64 = 0x83D2_EA19_6C45_B70F;
 const SPAWN_POINT_SALT_STRIDE: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -37,7 +39,6 @@ pub(super) fn spawn_map_geometry(
     spawn_terrain_tiles(
         commands,
         root,
-        config,
         seed,
         environment,
         materials,
@@ -48,10 +49,16 @@ pub(super) fn spawn_map_geometry(
 
     let return_height = terrain_surface_height(config, seed, Vec2::ZERO);
     // Keep the interaction volume independent from the beacon's visual scale.
-    // Its vertical bounds cover the entire configured terrain height range.
+    // It reaches past the obstacle tile models keep at their center, so it can
+    // be entered from the tile's walkable ring. Its vertical bounds cover the
+    // entire configured terrain height range.
     commands.spawn((
         ExplorationReturnPortal,
-        Transform::from_scale(Vec3::new(1.6, config.height_multiplier + 2.0, 1.6)),
+        Transform::from_scale(Vec3::new(
+            RETURN_PORTAL_HALF_WIDTH,
+            config.height_multiplier + 2.0,
+            RETURN_PORTAL_HALF_WIDTH,
+        )),
         ChildOf(root),
     ));
 
@@ -181,7 +188,6 @@ pub(super) fn reachable_tiles(
 fn spawn_terrain_tiles(
     commands: &mut Commands,
     root: Entity,
-    config: ExplorationPortal,
     seed: u64,
     environment: &EnvironmentAssets,
     materials: &mut Assets<StandardMaterial>,
@@ -243,7 +249,6 @@ fn spawn_terrain_tiles(
             spawned_objects += spawn_objects_on_tile(
                 commands,
                 root,
-                config,
                 model_scale,
                 base_surface_offset,
                 seed,
@@ -265,7 +270,6 @@ fn spawn_terrain_tiles(
 fn spawn_objects_on_tile(
     commands: &mut Commands,
     map_root: Entity,
-    config: ExplorationPortal,
     model_scale: f32,
     base_surface_offset: f32,
     seed: u64,
@@ -307,9 +311,8 @@ fn spawn_objects_on_tile(
         // tile root is uniformly scaled when instanced into the map.
         let local_position =
             tile.center + Vec2::new(point.position.x, point.position.z) * model_scale;
-        let marker_surface_y = terrain_surface_height(config, seed, local_position)
-            + base_surface_offset
-            + point.position.y * model_scale;
+        // Tile models are flat and placed at the tile's height.
+        let marker_surface_y = tile.height + base_surface_offset + point.position.y * model_scale;
         let position = Vec3::new(
             local_position.x,
             marker_surface_y - object.mesh_bottom,

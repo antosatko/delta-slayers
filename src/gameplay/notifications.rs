@@ -22,6 +22,19 @@ pub enum GameNotice {
     /// The inventory is back within capacity.
     CapacityRestored,
     FastTravelBlocked(FastTravelBlock),
+    /// The player tried something that being over capacity prevents.
+    TooHeavy(WeightBlock),
+    /// A bundle on the ground was picked up automatically.
+    BundlePickedUp,
+}
+
+/// What being over capacity stopped the player from doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeightBlock {
+    /// Walking: a movement key or a click to move.
+    Move,
+    /// Entering or leaving an exploration map through a portal.
+    Portal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

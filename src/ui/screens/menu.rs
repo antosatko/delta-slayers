@@ -1,55 +1,79 @@
-use bevy::{prelude::*, ui_widgets::Activate};
-use delta_slayers_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button, section_header};
+use bevy::{prelude::*, ui::InteractionDisabled, ui_widgets::Activate};
+use delta_slayers_ui::{
+    CarbonButtonTone, CarbonReference, CarbonReferenceTrigger, WindowSize, WindowSpec,
+    action_button,
+};
 
-use crate::{app::state::AppState, gameplay::GameStartMode};
+use crate::{
+    app::{state::AppState, storage::Storage},
+    gameplay::{GameStartMode, has_saved_game},
+};
 
 use super::window::app_window;
 
-pub(in crate::ui) fn scene() -> impl SceneList {
+/// Spawns the main menu. Continue is offered only when there is a save to
+/// continue from, so the scene is built from that.
+pub(in crate::ui) fn spawn(world: &mut World) -> Result {
+    let can_continue = has_saved_game(world.resource::<Storage>());
+    world.spawn_scene_list(scene(can_continue))?;
+    Ok(())
+}
+
+fn scene(can_continue: bool) -> impl SceneList {
     bsn_list! {
         Camera2d
         DespawnOnExit::<AppState>(AppState::MainMenu)
         --
-        @main_menu()
+        @main_menu(can_continue)
     }
 }
 
-fn main_menu() -> impl Scene {
-    let spec = WindowSpec::new("Delta Slayers", WindowSize::Compact);
+/// The main menu. The way into the game is the one filled (primary) button
+/// and comes first, so it also gets keyboard focus: Continue when there is a
+/// save, otherwise New game.
+fn main_menu(can_continue: bool) -> impl Scene {
+    let spec = WindowSpec::new("menu.title", WindowSize::Compact);
+    let (continue_button, new_game_tone): (Vec<Box<dyn Scene>>, _) = if can_continue {
+        (
+            vec![Box::new(continue_button())],
+            CarbonButtonTone::Secondary,
+        )
+    } else {
+        (Vec::new(), CarbonButtonTone::Primary)
+    };
     bsn! {
         @app_window(AppState::MainMenu, AppState::MainMenu, spec, bsn_list! {
-            @section_header("Start a journey")
+            Node { width: percent(100), flex_direction: FlexDirection::Column }
+            Children [ {continue_button} ]
             --
-            @start_game_button("Quick Load", GameStartMode::QuickLoad)
+            @menu_button("menu.new_game", new_game_tone, AppState::CharacterCreation)
             --
-            @start_game_button("New game", GameStartMode::NewGame)
+            @menu_button("menu.settings", CarbonButtonTone::Secondary, AppState::Settings)
             --
-            @menu_button("Settings", AppState::Settings)
+            @unavailable_button("menu.load_save")
             --
-            @menu_button("Load Save", AppState::Load)
-            --
-            @menu_button("Credits", AppState::Credits)
+            @unavailable_button("menu.credits")
             --
             @exit_button()
         })
     }
 }
 
-fn start_game_button(label: &'static str, mode: GameStartMode) -> impl Scene {
+fn continue_button() -> impl Scene {
     bsn! {
-        @action_button(label, CarbonButtonTone::Secondary)
-        on(move |_activate: On<Activate>,
+        @action_button("menu.continue", CarbonButtonTone::Primary)
+        on(|_activate: On<Activate>,
             mut start_mode: ResMut<GameStartMode>,
             mut next_state: ResMut<NextState<AppState>>| {
-            *start_mode = mode;
+            *start_mode = GameStartMode::QuickLoad;
             next_state.set(AppState::Loading);
         })
     }
 }
 
-fn menu_button(label: &'static str, target: AppState) -> impl Scene {
+fn menu_button(label: &'static str, tone: CarbonButtonTone, target: AppState) -> impl Scene {
     bsn! {
-        @action_button(label, CarbonButtonTone::Secondary)
+        @action_button(label, tone)
         on(move |_activate: On<Activate>, mut next_state: ResMut<NextState<AppState>>| {
             info!("Transition: Moving to {:?}", target);
             next_state.set(target);
@@ -57,9 +81,20 @@ fn menu_button(label: &'static str, target: AppState) -> impl Scene {
     }
 }
 
+/// A screen that is not ready yet: shown disabled, with a card on hover or
+/// focus that says so.
+fn unavailable_button(label: &'static str) -> impl Scene {
+    let reference = Some(CarbonReference::tip(label, "menu.not_ready"));
+    bsn! {
+        @action_button(label, CarbonButtonTone::Secondary)
+        InteractionDisabled
+        CarbonReferenceTrigger(reference)
+    }
+}
+
 fn exit_button() -> impl Scene {
     bsn! {
-        @action_button("Exit to Desktop", CarbonButtonTone::Secondary)
+        @action_button("menu.exit", CarbonButtonTone::Secondary)
         on(|_activate: On<Activate>, mut app_exit: MessageWriter<AppExit>| {
             app_exit.write(AppExit::Success);
         })

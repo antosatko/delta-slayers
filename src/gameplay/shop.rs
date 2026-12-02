@@ -42,23 +42,24 @@ pub const BUY_OFFERS: [BuyOffer; 5] = [
         initial_stock: 20,
     },
     BuyOffer {
-        good: ShopGood::Item(ItemKind::Salad),
-        price: 15,
-        initial_stock: 3,
+        // Free and plentiful for now, to test a growing inventory.
+        good: ShopGood::Item(ItemKind::Flask),
+        price: 0,
+        initial_stock: 200,
     },
     BuyOffer {
-        good: ShopGood::Item(ItemKind::Maurice),
+        good: ShopGood::Item(ItemKind::Bolas),
         price: 35,
         initial_stock: 1,
     },
     BuyOffer {
-        good: ShopGood::Item(ItemKind::Theo),
+        good: ShopGood::Item(ItemKind::Cleaver),
         price: 40,
         initial_stock: 1,
     },
 ];
 
-pub const SELL_OFFERS: [SellOffer; 7] = [
+pub const SELL_OFFERS: [SellOffer; 6] = [
     SellOffer {
         good: ShopGood::Resource(ResourceKind::Wood),
         price: 1,
@@ -68,23 +69,19 @@ pub const SELL_OFFERS: [SellOffer; 7] = [
         price: 2,
     },
     SellOffer {
-        good: ShopGood::Item(ItemKind::Salad),
+        good: ShopGood::Item(ItemKind::Flask),
         price: 8,
     },
     SellOffer {
-        good: ShopGood::Item(ItemKind::Maurice),
+        good: ShopGood::Item(ItemKind::Bolas),
         price: 20,
     },
     SellOffer {
-        good: ShopGood::Item(ItemKind::Theo),
+        good: ShopGood::Item(ItemKind::Cleaver),
         price: 22,
     },
     SellOffer {
-        good: ShopGood::Item(ItemKind::Scooby),
-        price: 25,
-    },
-    SellOffer {
-        good: ShopGood::Item(ItemKind::EvilPup),
+        good: ShopGood::Item(ItemKind::GoldenFork),
         price: 30,
     },
 ];
@@ -92,9 +89,22 @@ pub const SELL_OFFERS: [SellOffer; 7] = [
 /// Outcome of a shop request. Every outcome is announced as a `GameNotice`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShopResult {
-    Bought { good: ShopGood, price: u32 },
-    Sold { good: ShopGood, price: u32 },
-    NotEnoughGold { good: ShopGood, price: u32 },
+    /// `count` units bought for `price` gold in all.
+    Bought {
+        good: ShopGood,
+        price: u32,
+        count: u32,
+    },
+    /// `count` units sold for `price` gold in all.
+    Sold {
+        good: ShopGood,
+        price: u32,
+        count: u32,
+    },
+    NotEnoughGold {
+        good: ShopGood,
+        price: u32,
+    },
     OutOfStock(ShopGood),
     NothingToSell(ShopGood),
     UnknownOffer,
@@ -111,9 +121,11 @@ pub enum ShopAction {
     SellItem(u64),
 }
 
-/// UI enqueues shop actions here; `apply_shop_request` carries them out.
+/// UI enqueues a shop action here with how many times to repeat it (one, or
+/// ten or a hundred with a bulk modifier); `apply_shop_request` carries it
+/// out.
 #[derive(Resource, Default)]
-pub struct ShopRequest(pub Option<ShopAction>);
+pub struct ShopRequest(pub Option<(ShopAction, u32)>);
 
 /// Authoritative merchant state. Stock lasts for the current game session and
 /// is not saved.
@@ -133,6 +145,48 @@ impl Default for ShopModel {
 impl ShopModel {
     pub fn stock(&self, index: usize) -> Option<u32> {
         self.stock.get(index).copied()
+    }
+
+    /// Repeats `action` up to `times`, stopping at the first trade that
+    /// fails. Reports the trades made together (count and total price), or
+    /// the failure if none was made.
+    pub fn apply_many(
+        &mut self,
+        action: ShopAction,
+        times: u32,
+        inventory: &mut InventoryModel,
+    ) -> ShopResult {
+        let mut done: Option<ShopResult> = None;
+        for _ in 0..times.max(1) {
+            let result = self.apply(action, inventory);
+            done = Some(match (done, result) {
+                (
+                    Some(ShopResult::Bought { good, price, count }),
+                    ShopResult::Bought { price: more, .. },
+                ) => ShopResult::Bought {
+                    good,
+                    price: price + more,
+                    count: count + 1,
+                },
+                (
+                    Some(ShopResult::Sold { good, price, count }),
+                    ShopResult::Sold { price: more, .. },
+                ) => ShopResult::Sold {
+                    good,
+                    price: price + more,
+                    count: count + 1,
+                },
+                (Some(made), _) => return made,
+                (None, result) => result,
+            });
+            if !matches!(
+                done,
+                Some(ShopResult::Bought { .. } | ShopResult::Sold { .. })
+            ) {
+                break;
+            }
+        }
+        done.unwrap_or(ShopResult::UnknownOffer)
     }
 
     pub fn apply(&mut self, action: ShopAction, inventory: &mut InventoryModel) -> ShopResult {
@@ -170,6 +224,7 @@ impl ShopModel {
         ShopResult::Bought {
             good: offer.good,
             price: offer.price,
+            count: 1,
         }
     }
 }
@@ -189,6 +244,7 @@ fn sell(index: usize, inventory: &mut InventoryModel) -> ShopResult {
     ShopResult::Sold {
         good: offer.good,
         price: offer.price,
+        count: 1,
     }
 }
 
@@ -207,7 +263,11 @@ fn sell_item(id: u64, inventory: &mut InventoryModel) -> ShopResult {
     };
     inventory.leave_item(id);
     inventory.add_resource_manually(ResourceKind::Gold, price);
-    ShopResult::Sold { good, price }
+    ShopResult::Sold {
+        good,
+        price,
+        count: 1,
+    }
 }
 
 /// What the merchant pays for one unit of `good`, if it buys that good.
@@ -222,11 +282,7 @@ pub fn sell_price(good: ShopGood) -> Option<u32> {
 pub fn owned_amount(inventory: &InventoryModel, good: ShopGood) -> u32 {
     match good {
         ShopGood::Resource(kind) => inventory.resource_amount(kind),
-        ShopGood::Item(kind) => inventory
-            .items()
-            .iter()
-            .filter(|item| item.kind == kind)
-            .count() as u32,
+        ShopGood::Item(kind) => inventory.carried_count(kind),
     }
 }
 
@@ -239,11 +295,11 @@ pub(crate) fn apply_shop_request(
     mut inventory: ResMut<InventoryModel>,
     mut notices: MessageWriter<GameNotice>,
 ) {
-    let Some(action) = request.0.take() else {
+    let Some((action, times)) = request.0.take() else {
         return;
     };
     let result = if nearby.0 == Some(ZoneKind::Shop) {
-        shop.apply(action, &mut inventory)
+        shop.apply_many(action, times, &mut inventory)
     } else {
         ShopResult::NotAtShop
     };
@@ -279,22 +335,58 @@ mod tests {
         let mut shop = ShopModel::default();
         let mut inventory = InventoryModel::default();
         inventory.add_resource_manually(ResourceKind::Gold, 100);
-        let salad = ShopGood::Item(ItemKind::Salad);
-        let index = index_of_buy(salad);
-        let before = owned_amount(&inventory, salad);
+        let bolas = ShopGood::Item(ItemKind::Bolas);
+        let index = index_of_buy(bolas);
+        let before = owned_amount(&inventory, bolas);
 
         let result = shop.apply(ShopAction::Buy(index), &mut inventory);
 
         assert_eq!(
             result,
             ShopResult::Bought {
-                good: salad,
-                price: 15
+                good: bolas,
+                price: 35,
+                count: 1,
             }
         );
-        assert_eq!(inventory.resource_amount(ResourceKind::Gold), 85);
-        assert_eq!(owned_amount(&inventory, salad), before + 1);
-        assert_eq!(shop.stock(index), Some(2));
+        assert_eq!(inventory.resource_amount(ResourceKind::Gold), 65);
+        assert_eq!(owned_amount(&inventory, bolas), before + 1);
+        assert_eq!(shop.stock(index), Some(0));
+    }
+
+    #[test]
+    fn bulk_trades_repeat_until_one_fails() {
+        let mut shop = ShopModel::default();
+        let mut inventory = InventoryModel::default();
+        let flask = ShopGood::Item(ItemKind::Flask);
+        let index = index_of_buy(flask);
+
+        let bought = shop.apply_many(ShopAction::Buy(index), 10, &mut inventory);
+        assert_eq!(
+            bought,
+            ShopResult::Bought {
+                good: flask,
+                price: 0,
+                count: 10
+            }
+        );
+        assert_eq!(owned_amount(&inventory, flask), 11);
+
+        // Only 11 flasks to sell: a hundred sells all of them.
+        let sold = shop.apply_many(ShopAction::Sell(index_of_sell(flask)), 100, &mut inventory);
+        assert_eq!(
+            sold,
+            ShopResult::Sold {
+                good: flask,
+                price: 88,
+                count: 11
+            }
+        );
+        assert_eq!(owned_amount(&inventory, flask), 0);
+
+        // Nothing left: the failure is reported.
+        let none = shop.apply_many(ShopAction::Sell(index_of_sell(flask)), 10, &mut inventory);
+        assert_eq!(none, ShopResult::NothingToSell(flask));
     }
 
     #[test]
@@ -323,8 +415,8 @@ mod tests {
         let mut shop = ShopModel::default();
         let mut inventory = InventoryModel::default();
         inventory.add_resource_manually(ResourceKind::Gold, 1000);
-        let theo = ShopGood::Item(ItemKind::Theo);
-        let index = index_of_buy(theo);
+        let cleaver = ShopGood::Item(ItemKind::Cleaver);
+        let index = index_of_buy(cleaver);
 
         assert!(matches!(
             shop.apply(ShopAction::Buy(index), &mut inventory),
@@ -332,31 +424,35 @@ mod tests {
         ));
         assert_eq!(
             shop.apply(ShopAction::Buy(index), &mut inventory),
-            ShopResult::OutOfStock(theo)
+            ShopResult::OutOfStock(cleaver)
         );
         assert_eq!(inventory.resource_amount(ResourceKind::Gold), 960);
     }
 
     #[test]
-    fn selling_an_item_removes_that_exact_instance() {
+    fn selling_from_a_stack_sells_one_item() {
         let mut shop = ShopModel::default();
         let mut inventory = InventoryModel::default();
-        let first_salad = inventory.items()[2].id;
-        let second_salad = inventory.add_item_manually(ItemKind::Salad);
+        let flasks = inventory.items()[2].id;
+        assert_eq!(inventory.add_item_manually(ItemKind::Flask), flasks);
 
-        let result = shop.apply(ShopAction::SellItem(first_salad), &mut inventory);
+        let result = shop.apply(ShopAction::SellItem(flasks), &mut inventory);
 
         assert_eq!(
             result,
             ShopResult::Sold {
-                good: ShopGood::Item(ItemKind::Salad),
-                price: 8
+                good: ShopGood::Item(ItemKind::Flask),
+                price: 8,
+                count: 1,
             }
         );
-        let ids: Vec<u64> = inventory.items().iter().map(|item| item.id).collect();
-        assert!(!ids.contains(&first_salad));
-        assert!(ids.contains(&second_salad));
+        assert_eq!(inventory.carried_count(ItemKind::Flask), 1);
+        assert!(inventory.items().iter().any(|item| item.id == flasks));
         assert_eq!(inventory.resource_amount(ResourceKind::Gold), 8);
+
+        shop.apply(ShopAction::SellItem(flasks), &mut inventory);
+
+        assert!(inventory.items().iter().all(|item| item.id != flasks));
     }
 
     #[test]
@@ -376,18 +472,19 @@ mod tests {
     fn selling_removes_one_unit_and_pays_gold() {
         let mut shop = ShopModel::default();
         let mut inventory = InventoryModel::default();
-        let pup = ShopGood::Item(ItemKind::EvilPup);
+        let fork = ShopGood::Item(ItemKind::GoldenFork);
 
-        let result = shop.apply(ShopAction::Sell(index_of_sell(pup)), &mut inventory);
+        let result = shop.apply(ShopAction::Sell(index_of_sell(fork)), &mut inventory);
 
         assert_eq!(
             result,
             ShopResult::Sold {
-                good: pup,
-                price: 30
+                good: fork,
+                price: 30,
+                count: 1,
             }
         );
-        assert_eq!(owned_amount(&inventory, pup), 0);
+        assert_eq!(owned_amount(&inventory, fork), 0);
         assert_eq!(inventory.resource_amount(ResourceKind::Gold), 30);
     }
 
@@ -425,7 +522,7 @@ mod tests {
             .init_resource::<ShopModel>()
             .init_resource::<InventoryModel>()
             .init_resource::<NearbyZone>()
-            .insert_resource(ShopRequest(Some(ShopAction::Sell(0))))
+            .insert_resource(ShopRequest(Some((ShopAction::Sell(0), 1))))
             .add_systems(Update, apply_shop_request);
 
         app.update();

@@ -14,7 +14,7 @@ pub(super) use travel::{detect_portal, process_travel_request};
 const MIN_MAP_RADIUS: u32 = 8;
 const MAX_MAP_RADIUS: u32 = 32;
 
-#[derive(Component, Reflect, Clone, Copy, Debug)]
+#[derive(Component, Reflect, Clone, Copy, Debug, PartialEq)]
 #[reflect(Component, Default)]
 #[type_path = "delta_slayers::gameplay::exploration"]
 pub struct ExplorationPortal {
@@ -95,7 +95,7 @@ pub(super) struct TravelAnchor {
     pub(super) pitch: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PortalAction {
     Enter(ExplorationPortal),
     Return,

@@ -85,7 +85,8 @@ frequent breaking changes. **Project abandonment is very likely.**
 ## Controls
 
 Defaults; everything except `Esc` and left click can be rebound in
-Settings → Keybinds (saved to `keybinds.txt`).
+Settings → Keybinds (saved to `keybinds.txt` in the game's config folder;
+see Persistence in `DESIGN.md`).
 
 - `W` `A` `S` `D` or arrow keys — move relative to the camera
 - Left click — set a movement destination

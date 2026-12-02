@@ -32,6 +32,10 @@ app.insert_resource(UiTheme(create_dark_theme()));
 app.add_plugins((FeathersPlugins, CarbonPlugin));
 ```
 
+Add `CarbonPlugin` after `DefaultPlugins`: it replaces Bevy's ASCII-only
+default font with Fira Sans Regular (`assets/fonts/`, SIL Open Font License),
+which covers Latin with its extensions, Greek, and Cyrillic.
+
 Compose components with BSN. Scenes do not own game state; attach observers
 that update the relevant model or navigation resource at the call site.
 
@@ -97,6 +101,16 @@ angled coin with a reeded edge so it reads as currency even at text size.
   component; update its selected field to project active-tab styling.
 - section_header, action_button, badge, eyebrow_text, muted_text, and
   key_hint provide common hierarchy, helper copy, and keyboard affordances.
+- dropdown(slots) and text_field(placeholder, max_characters) are form controls
+  built on Feathers' select and text input. Write a dropdown's options and
+  selected index to its CarbonDropdown component from projection, and observe
+  CarbonDropdownChanged on it; observe CarbonTextChanged on a text field. Both
+  are focusable and keyboard driven.
+- item_grid, item_grid_cell, and item_grid_tile draw a visible grid of square
+  item cells with draggable item tiles; paper_doll_slot_with is a gear slot
+  that can show one. Mark drop places with CarbonDropTarget and observe
+  CarbonItemDropped on them; the owner requests the move, Carbon only drags.
+  Items can also be picked up and dropped with Enter.
 - Titles (page_title, page_header, window) are single-line text: a wrapping
   title is measured as one word per line and reserves that height.
 - window is the one window shell: backdrop, sized frame (WindowSize), title bar
@@ -106,7 +120,11 @@ angled coin with a reeded edge so it reads as currency even at text size.
   the owner observes it and decides what closing means. Windows own no
   navigation, lifetime, or initial visibility: callers attach those.
   window_summary, window_columns, window_split, window_single_column,
-  window_section, and window_actions lay out the content. CarbonDraggable and
+  window_section, and window_actions lay out the content. window_columns_scrolling
+  keeps the sidebar in place while the main column scrolls on its own, with
+  a scrollbar, for content that grows without bound. item_grid(columns, cells) shares its width
+  between `columns` square cells per row, so a growing grid is sized in
+  whole rows by its cell count. CarbonDraggable and
   CarbonDragHandle make any node draggable by a handle; drags that start on a
   button are left to the button. Draggables are clamped every frame so their
   top band (title bar) and part of their width stay inside the parent.
@@ -124,7 +142,8 @@ angled coin with a reeded edge so it reads as currency even at text size.
   draws a full-body portrait and places paper_doll_slots over the body parts
   they equip. Slots are square, translucent 50 px (PAPER_DOLL_SLOT_SIZE) tiles with
   the item tiles' surface and corners, centred on positions in the doll's
-  coordinates.
+  coordinates. A paper doll slot shows only its icon; its label (a strings
+  key) names it on a reference card shown on hover or focus.
   Each tile exposes CarbonSelection so a screen can change its selected
   appearance without rebuilding the scene.
 - notification_stack places fixed toast slots in the bottom-right corner,
@@ -137,7 +156,10 @@ angled coin with a reeded edge so it reads as currency even at text size.
   dwell; it stays open while the pointer is on the trigger or card. Terms in
   rich_text, tip_marker, and reference_term also pin it on click. Entries
   (CarbonReference: title, category, icon, paragraphs with links, facts,
-  related) nest: links navigate inside the card with Back and Escape.
+  related) nest: links navigate inside the card with Back and Escape. An
+  entry's details hook (a plain fn) adds what static text cannot hold when
+  the card is shown, such as an item's stats from game data: a category
+  line, paragraphs, and facts rows.
   CarbonReferenceCard::is_open lets a game leave Escape and right-click to an
   open card. tip_marker and section_header_with_tip replace captions with a
   small "?" trigger; help_affordance (the window "?") is a hover-only
@@ -147,6 +169,23 @@ angled coin with a reeded edge so it reads as currency even at text size.
   component. A term with a reference opens the reference card.
   CarbonHighlight picks the term colour (accent, or the gold, wood, and
   stone theme tokens).
+- Markup (Markup::parse, render) is rich text in textual form: [label](id)
+  links an entry registered in CarbonReferenceIndex, {name} is an argument,
+  {censor key: text} and {hide key: text} gate text on CarbonReveal keys, and
+  doubled brackets are literal. CarbonInline::Status draws text in a status
+  colour (CarbonStatus), for signed amounts such as costs and gains.
+  CarbonInline::Redacted draws censored words
+  as bars. CarbonStrings is a strings database: JSON tables per language with
+  per-key fallback to the base language; CarbonReference::localized reads an
+  entry's text from it. Every widget label parameter is a strings key: the
+  widget tags its Text with CarbonText(key), which is filled from the
+  database and refreshed when the language changes; a key the database lacks
+  is shown as written. CarbonUppercase on a CarbonText draws it in capitals
+  (eyebrow_text does this), so strings stay in sentence case.
+  CarbonStrings::set_shared sets arguments every string can use, such as the
+  name of a bound key; arguments passed to plain or rich take precedence.
+  The game's assets/strings/README.md documents the syntax for authors.
+
 
 Keyboard navigation: every `window` is a modal tab group, so Tab and
 Shift+Tab cycle its controls; the arrow keys move to the nearest control in

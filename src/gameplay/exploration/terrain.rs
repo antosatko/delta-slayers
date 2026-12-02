@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::gameplay::{
+    navmesh::ActiveNavMesh,
     npc::Npc,
     player::{PLAYER_VISUAL_HEIGHT, Player},
 };
@@ -10,28 +11,41 @@ use super::{ActiveExplorationMap, Biome, ExplorationPortal};
 
 const TERRAIN_OCTAVES: usize = 4;
 
-/// Keeps the player and Godo on the smoothstep-interpolated terrain surface.
-/// The player transform remains the ground-position authority.
+/// Fallback height for agents in an exploration map that no navmesh governs
+/// (tile models without a `NavMesh`): keeps them on the smoothstep-interpolated
+/// terrain surface. Agents on a tile navmesh take its height from
+/// `settle_agents_on_navmesh` instead.
 pub(in crate::gameplay) fn sync_ground_height(
     active: Res<ActiveExplorationMap>,
+    navmesh: Res<ActiveNavMesh>,
     mut player: Query<&mut Transform, With<Player>>,
     mut npcs: Query<&mut Transform, (With<Npc>, Without<Player>)>,
 ) {
     let Some(map) = active.0 else {
         return;
     };
+    let surface = |ground: Vec3| -> Option<f32> {
+        if navmesh.governing(ground).is_some() {
+            return None;
+        }
+        let local = ground - map.origin;
+        Some(
+            map.origin.y
+                + terrain_surface_height(map.config, map.seed, Vec2::new(local.x, local.z)),
+        )
+    };
 
-    if let Ok(mut transform) = player.single_mut() {
-        let local = transform.translation - map.origin;
-        transform.translation.y = map.origin.y
-            + terrain_surface_height(map.config, map.seed, Vec2::new(local.x, local.z));
+    if let Ok(mut transform) = player.single_mut()
+        && let Some(height) = surface(transform.translation)
+    {
+        transform.translation.y = height;
     }
 
     for mut transform in &mut npcs {
-        let local = transform.translation - map.origin;
-        transform.translation.y = map.origin.y
-            + terrain_surface_height(map.config, map.seed, Vec2::new(local.x, local.z))
-            + PLAYER_VISUAL_HEIGHT;
+        let ground = transform.translation - Vec3::Y * PLAYER_VISUAL_HEIGHT;
+        if let Some(height) = surface(ground) {
+            transform.translation.y = height + PLAYER_VISUAL_HEIGHT;
+        }
     }
 }
 

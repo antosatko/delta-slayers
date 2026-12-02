@@ -2,47 +2,59 @@ use bevy::{
     app::Propagate,
     feathers::{
         controls::{
-            FeathersCheckbox, FeathersNumberInput, HardLimit, NumberInputPrecision,
-            NumberInputStep, NumberInputValue,
+            FeathersNumberInput, HardLimit, NumberInputPrecision, NumberInputStep, NumberInputValue,
         },
         display::{label, label_dim},
+        focus::FocusIndicator,
         theme::{SurfaceLevel, ThemeContext},
     },
+    input_focus::tab_navigation::TabIndex,
     prelude::*,
-    ui::{Checked, RelativeCursorPosition},
+    ui::RelativeCursorPosition,
     ui_widgets::{Activate, ValueChange},
 };
 use delta_slayers_ui::{
-    CarbonButtonTone, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonTheme, WindowSize,
-    WindowSpec, action_button, eyebrow_text, item_art_slot, key_hint_with, muted_text, panel,
-    paper_doll, paper_doll_slot, resource_cell, resource_grid, section_header,
-    section_header_with_tip, tile_grid, tip_marker, window_actions, window_columns, window_section,
-    window_summary,
+    CarbonButtonTone, CarbonDropTarget, CarbonItemDrag, CarbonItemDropped, CarbonReference,
+    CarbonReferenceTrigger, CarbonText, CarbonTheme, WindowSize, WindowSpec, action_button,
+    eyebrow_text, item_grid, item_grid_cell, item_grid_tile, key_badge, muted_text, panel,
+    paper_doll, paper_doll_slot_with, resource_cell, resource_grid, section_header,
+    section_header_with_tip, tip_marker, window_actions, window_columns, window_columns_scrolling,
+    window_section, window_summary,
 };
 
 use crate::{
     app::state::AppState,
     gameplay::{
-        controls::InputAction,
+        ExitRequest, ExitTarget,
+        character::CharacterKind,
+        controls::{ActionInput, InputAction},
         exploration::{ExplorationPortal, ExplorationTravelRequest, PortalAction},
-        inventory::ResourceKind,
-        zones::{FastTravelRequest, ZoneKind},
+        inventory::{
+            GearSlot, InventoryAction, InventoryModel, InventoryRequest, ItemPlace, ResourceKind,
+        },
+        zones::ZoneKind,
     },
     ui::{
         components::{
-            ActionKeyText, DeveloperSettingsContentRoot, DeveloperSettingsPanelState,
-            ExplorationDebugInfoText, ExplorationDebugPanelRoot, ExplorationDebugPanelState,
-            ExplorationParameterControl, ExplorationSetupTileCountText, ExplorationSetupViewModel,
-            FastTravelButton, FastTravelMenu, MinimapExplorationDot, MinimapZoneDot,
-            PlayerSettingControl, PlayerSettingToggle, PopupConfirmRequested, PopupRoot,
+            ActionKeyText, ExplorationDebugInfoText, ExplorationDebugPanelRoot,
+            ExplorationDebugPanelState, ExplorationParameterControl, ExplorationSetupTileCountText,
+            ExplorationSetupViewModel, MinimapExplorationDot, MinimapZoneDot,
+            PopupConfirmRequested, PopupRoot,
         },
         glossary::RESOURCES,
+        interaction::{INTERACTION_ROWS, InteractionKey, InteractionLabel, InteractionRow},
         inventory::{
-            InventoryCapacityText, InventoryResourceAmountText, InventoryStatusText,
-            OWNED_ITEM_SLOTS, OwnedItemArt, OwnedItemName, OwnedItemSlot, OwnedItemsEmptyText,
-            OwnedItemsOverflowText, PLACEHOLDER_RESOURCES, resource_icon, resource_reference,
+            BagCell, DropCapacityText, DropCell, DropControl, DropMode, DropResourceAmount,
+            DropResourceCell, GridContents, GrowingGrid, ITEM_GRID_COLUMNS, InventoryCapacityText,
+            InventoryResourceAmountText, InventoryStatusText, ItemSource, OwnedItemAmount,
+            OwnedItemArt, OwnedItemName, OwnedItemSlot, PLACEHOLDER_RESOURCES, PlacedItem,
+            PlacedItemAmount, PlacedItemArt, PlacedItemName, bulk_amount, request_item_move,
+            resource_icon, resource_reference, toggle_drop_mark,
         },
+        items::ItemCard,
+        paper_doll::{CharacterDoll, DOLL_SIDEBAR_WIDTH, doll_layout, gear_icon, gear_label},
         stack::{UiLayer, UiStack},
+        strings::resource_key,
     },
 };
 
@@ -60,11 +72,13 @@ pub(in crate::ui) fn scene() -> impl SceneList {
         --
         @super::shop::shop_panel()
         --
+        @super::bundle::bundle_panel()
+        --
         @guild_panel()
         --
         @interaction_prompt()
         --
-        @fast_travel_menu()
+        @super::fast_travel::fast_travel_panel()
         --
         @minimap()
         --
@@ -74,9 +88,11 @@ pub(in crate::ui) fn scene() -> impl SceneList {
         --
         @inventory_scene()
         --
-        @player_settings_panel()
+        @super::settings::settings_panel()
         --
         @super::keybinds::keybinds_panel()
+        --
+        @super::glossary::glossary_panel()
         --
         @game_menu_modal()
         --
@@ -87,40 +103,40 @@ pub(in crate::ui) fn scene() -> impl SceneList {
 }
 
 fn guild_panel() -> impl Scene {
-    let spec = WindowSpec::new("Guild", WindowSize::Large)
-        .with_help(
-            "Guild board",
-            "Guild contracts and party services will be shown here when those systems are implemented.",
-        )
+    let spec = WindowSpec::new("guild.title", WindowSize::Large)
+        .with_help("guild.help_title", "guild.help")
         .closable();
     bsn! {
         @game_window(10, UiLayer::Panel(ZoneKind::Guild), spec, bsn_list! {
             @window_summary(bsn_list! {
-                @eyebrow_text("NOT AVAILABLE YET")
+                @eyebrow_text("guild.not_available")
             })
             --
             @window_columns(
                 bsn_list! {
                     @panel(percent(100))
                     Children [
-                        @section_header("Guild board")
+                        @section_header("guild.board")
                         --
-                        @muted_text("No contracts are posted.", 12.0)
+                        @muted_text("guild.no_contracts", 13.0)
                     ]
                 },
                 bsn_list! {
                     @panel(percent(100))
                     Children [
-                        @section_header("Party services")
+                        @section_header("guild.services")
                         --
-                        @muted_text("Party services are not implemented yet.", 12.0)
+                        @muted_text("guild.services_text", 13.0)
                     ]
                 }
             )
         })
     }
 }
+/// The interaction prompt at the bottom of the screen: one row per thing in
+/// reach (`ui/interaction.rs`), stacked in a column.
 fn interaction_prompt() -> impl Scene {
+    let rows: Vec<_> = (0..INTERACTION_ROWS).map(interaction_row).collect();
     bsn! {
         Node {
             position_type: PositionType::Absolute,
@@ -141,75 +157,51 @@ fn interaction_prompt() -> impl Scene {
                 width: px(330),
                 max_width: percent(90),
                 min_width: px(0),
-                padding: UiRect::all(px(10)),
+                padding: UiRect::all(px(8)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
                 border_radius: BorderRadius::all(px(8)),
             }
             template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel)))
             Children [
-                Node {
-                    width: percent(100),
-                    flex_direction: FlexDirection::Row,
-                    flex_wrap: FlexWrap::Wrap,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: px(12),
-                    row_gap: px(8),
-                }
-                Children [
-                    @key_hint_with(
-                        bsn! { Text("E") ActionKeyText(InputAction::Interact) },
-                        "Interact"
-                    )
-                    --
-                    @action_button("Use", CarbonButtonTone::Primary)
-                    on(|_activate: On<Activate>, mut request: ResMut<PopupConfirmRequested>| {
-                        request.0 = true;
-                    })
-                ]
+                {rows}
             ]
         ]
     }
 }
 
-fn fast_travel_menu() -> impl Scene {
+/// Row `index` of the interaction prompt: the Interact key (on the first row
+/// only, the one the key acts on), what the row does, and its Use button.
+/// `sync_interaction_prompt` fills, shows, and outlines it.
+fn interaction_row(index: usize) -> impl Scene {
     bsn! {
         Node {
-            position_type: PositionType::Absolute,
-            top: px(12),
-            right: px(12),
-            width: px(224),
-            max_width: percent(60),
+            width: percent(100),
             min_width: px(0),
+            padding: UiRect::axes(px(8), px(5)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(6)),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(10),
         }
-        bevy::ui::GlobalZIndex(18)
-        FastTravelMenu
-        RelativeCursorPosition
-        Visibility::Hidden
-        DespawnOnExit::<AppState>(AppState::InGame)
+        InteractionRow(index)
         Children [
-            @panel(percent(100))
-            Children [
-                @section_header_with_tip(
-                    "Fast travel",
-                    CarbonReference::tip("Fast travel", "Travel to places you have already visited.")
-                )
-                --
-                @fast_travel_button(ZoneKind::Shop, "Shop")
-                --
-                @fast_travel_button(ZoneKind::Guild, "Guild")
-            ]
+            @key_badge(bsn! { Text("E") ActionKeyText(InputAction::Interact) })
+            InteractionKey(index)
+            --
+            Text("")
+            InteractionLabel(index)
+            Node { flex_grow: 1.0, min_width: px(0) }
+            TextFont { font_size: px(13) }
+            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+            --
+            @action_button("prompt.use", CarbonButtonTone::Primary)
+            Node { flex_shrink: 0.0 }
+            on(move |_activate: On<Activate>, mut request: ResMut<PopupConfirmRequested>| {
+                request.0 = Some(index);
+            })
         ]
-    }
-}
-
-fn fast_travel_button(kind: ZoneKind, label: &'static str) -> impl Scene {
-    bsn! {
-        @action_button(label, CarbonButtonTone::Secondary)
-        FastTravelButton(kind)
-        Visibility::Hidden
-        on(move |_activate: On<Activate>, mut request: ResMut<FastTravelRequest>| {
-            request.0 = Some(kind);
-        })
     }
 }
 
@@ -232,14 +224,14 @@ fn exploration_debug_panel() -> impl Scene {
         Children [
             @panel(percent(100))
             Children [
-                @section_header("Exploration settings (DEV)")
+                @section_header("exploration.debug_title")
                 --
-                Text("Generated map parameters")
+                Text("")
                 ExplorationDebugInfoText
                 TextFont { font_size: px(12) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 --
-                @action_button("Hide details", CarbonButtonTone::Secondary)
+                @action_button("exploration.debug_hide", CarbonButtonTone::Secondary)
                 on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| {
                     state.visible = false;
                 })
@@ -255,18 +247,15 @@ fn exploration_setup_panel() -> impl Scene {
         .seed
         .map_or(0, |seed| seed.min(i64::MAX as u64) as i64);
 
-    let spec = WindowSpec::new("Explore the wilderness", WindowSize::Medium)
-        .with_help(
-            "Exploration setup",
-            "Adjust the map before entering. Seed 0 is always random; Randomize seed picks a value you can reuse.",
-        )
+    let spec = WindowSpec::new("exploration.title", WindowSize::Medium)
+        .with_help("exploration.help_title", "exploration.help")
         .closable();
     bsn! {
         @game_window(22, UiLayer::ExplorationSetup, spec, bsn_list! {
             @window_section(bsn_list! {
                 @exploration_integer_control(
-                    "Seed",
-                    "0 = random; a positive value reproduces the same map",
+                    "exploration.seed",
+                    "exploration.seed_tip",
                     ExplorationParameterControl::Seed,
                     default_seed,
                     0,
@@ -275,8 +264,8 @@ fn exploration_setup_panel() -> impl Scene {
                 )
                 --
                 @exploration_integer_control(
-                    "Hex radius",
-                    "Tiles from the center to each edge (8–32)",
+                    "exploration.radius",
+                    "exploration.radius_tip",
                     ExplorationParameterControl::Radius,
                     defaults.radius as i64,
                     8,
@@ -284,11 +273,11 @@ fn exploration_setup_panel() -> impl Scene {
                     1.0
                 )
                 --
-                @label_dim("Tile radius: 6 m (fixed)")
+                @label_dim("") CarbonText("exploration.tile_radius")
                 --
                 @exploration_float_control(
-                    "Height multiplier",
-                    "Maximum terrain elevation scale",
+                    "exploration.height",
+                    "exploration.height_tip",
                     ExplorationParameterControl::HeightMultiplier,
                     defaults.height_multiplier,
                     0.0,
@@ -298,8 +287,8 @@ fn exploration_setup_panel() -> impl Scene {
                 )
                 --
                 @exploration_float_control(
-                    "Maximum jump height (m)",
-                    "Largest elevation difference the player can jump between adjacent tiles",
+                    "exploration.jump",
+                    "exploration.jump_tip",
                     ExplorationParameterControl::MaxJumpHeight,
                     defaults.max_jump_height,
                     0.25,
@@ -309,8 +298,8 @@ fn exploration_setup_panel() -> impl Scene {
                 )
                 --
                 @exploration_float_control(
-                    "Terrain frequency",
-                    "Scale of hills and elevation features",
+                    "exploration.frequency",
+                    "exploration.frequency_tip",
                     ExplorationParameterControl::TerrainFrequency,
                     defaults.terrain_frequency,
                     0.01,
@@ -320,8 +309,8 @@ fn exploration_setup_panel() -> impl Scene {
                 )
                 --
                 @exploration_float_control(
-                    "Biome scale",
-                    "Scale of woodland, grassland, and dryland regions",
+                    "exploration.biome",
+                    "exploration.biome_tip",
                     ExplorationParameterControl::BiomeScale,
                     defaults.biome_scale,
                     0.006,
@@ -331,29 +320,30 @@ fn exploration_setup_panel() -> impl Scene {
                 )
 
                 --
-                Text("Estimated map size")
+                Text("")
+                CarbonText("exploration.map_size")
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 TextFont { font_size: px(13) }
                 --
-                Text("469 hexes")
+                Text("")
                 ExplorationSetupTileCountText
-                TextFont { font_size: px(11) }
+                TextFont { font_size: px(13) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
             })
             Propagate::<ThemeContext>(ThemeContext(SurfaceLevel::Floating))
             --
             @window_actions(bsn_list! {
-                @action_button("Randomize seed", CarbonButtonTone::Secondary)
+                @action_button("exploration.randomize", CarbonButtonTone::Secondary)
                 on(|_activate: On<Activate>, mut draft: ResMut<ExplorationSetupViewModel>| {
                     draft.randomize_seed();
                 })
                 --
-                @action_button("Reset", CarbonButtonTone::Ghost)
+                @action_button("exploration.reset", CarbonButtonTone::Ghost)
                 on(|_activate: On<Activate>, mut draft: ResMut<ExplorationSetupViewModel>| {
                     draft.reset();
                 })
                 --
-                @action_button("Generate map", CarbonButtonTone::Primary)
+                @action_button("exploration.generate", CarbonButtonTone::Primary)
                 on(|_activate: On<Activate>,
                     draft: Res<ExplorationSetupViewModel>,
                     mut request: ResMut<ExplorationTravelRequest>,
@@ -687,31 +677,30 @@ fn minimap_zone_dot(kind: ZoneKind) -> impl Scene {
 }
 
 fn inventory_scene() -> impl Scene {
-    let spec = WindowSpec::new("Inventory", WindowSize::Large)
-        .with_help(
-            "Carried inventory",
-            "Resources are stored in stacks. Items are individual pieces of loot. Both contribute to capacity. The Inventory key (right-click by default) or Escape closes the inventory.",
-        )
+    let spec = WindowSpec::new("inventory.title", WindowSize::Large)
+        .with_help("inventory.help_title", "inventory.help")
         .closable();
     bsn! {
         @game_window(12, UiLayer::Inventory, spec, bsn_list! {
             @window_summary(bsn_list! {
-                Text("Capacity")
+                Text("")
+                CarbonText("inventory.capacity")
                 TextFont { font_size: px(13) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 --
-                Text("Capacity: 0.00 / 100.00")
+                Text("")
                 InventoryCapacityText
                 TextFont { font_size: px(20) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
-                Text("Within capacity")
+                Text("")
                 InventoryStatusText
-                TextFont { font_size: px(12) }
+                TextFont { font_size: px(13) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
             })
             --
-            @window_columns(
+            @window_columns_scrolling(
+                DOLL_SIDEBAR_WIDTH,
                 bsn_list! { @character_panel() },
                 bsn_list! { @resources_panel() -- @inventory_items() }
             )
@@ -719,12 +708,13 @@ fn inventory_scene() -> impl Scene {
     }
 }
 fn character_panel() -> impl Scene {
+    let dolls: Vec<_> = CharacterKind::ALL.into_iter().map(character_doll).collect();
     bsn! {
         @panel(percent(100))
         Children [
-            @section_header("Character")
+            @section_header("inventory.character")
             --
-            @paper_doll("character/portrait.png", PORTRAIT_SIZE, gear_slots())
+            {dolls}
         ]
     }
 }
@@ -732,29 +722,63 @@ fn character_panel() -> impl Scene {
 /// Inventory resource columns; the panel spans the window's main column.
 const INVENTORY_RESOURCE_COLUMNS: u16 = 4;
 
-/// Character portrait size in the inventory: the source image's aspect ratio
-/// (267 x 473) at the sidebar's width.
-const PORTRAIT_SIZE: Vec2 = Vec2::new(210.0, 372.0);
-
-/// Equipment slots on the portrait, centred on the body part they equip, in
-/// `PORTRAIT_SIZE` coordinates. The character faces the viewer, so its right
-/// arm is on the left of the screen; Shoulders sits on its right shoulder.
-const GEAR_SLOTS: [(&str, CarbonIcon, Vec2); 8] = [
-    ("Head", CarbonIcon::Helmet, Vec2::new(118.0, 30.0)),
-    ("Neck", CarbonIcon::Amulet, Vec2::new(116.0, 80.0)),
-    ("Shoulders", CarbonIcon::Pauldrons, Vec2::new(63.0, 110.0)),
-    ("Torso", CarbonIcon::Cuirass, Vec2::new(122.0, 150.0)),
-    ("R Arm", CarbonIcon::GauntletRight, Vec2::new(35.0, 181.0)),
-    ("L Arm", CarbonIcon::GauntletLeft, Vec2::new(185.0, 157.0)),
-    ("Legs", CarbonIcon::Greaves, Vec2::new(114.0, 260.0)),
-    ("Boots", CarbonIcon::Boots, Vec2::new(110.0, 338.0)),
-];
-
-fn gear_slots() -> Vec<impl Scene> {
-    GEAR_SLOTS
+/// One character's portrait with its gear slots (`doll_layout`). Every
+/// character's doll is built; `sync_character_doll` shows the player's.
+fn character_doll(kind: CharacterKind) -> impl Scene {
+    let layout = doll_layout(kind);
+    let slots: Vec<_> = layout
+        .slots
         .into_iter()
-        .map(|(label, icon, center)| paper_doll_slot(label, icon, center))
-        .collect()
+        .map(|(slot, center)| gear_slot(slot, center, layout.slot_size))
+        .collect();
+    bsn! {
+        @paper_doll(kind.art_path(), layout.canvas, layout.portrait, slots)
+        CharacterDoll(kind)
+    }
+}
+
+/// A gear slot over the portrait. It shows its equipped item as a draggable
+/// tile and accepts items dropped on it; a taken slot swaps.
+fn gear_slot(slot: GearSlot, center: Vec2, size: f32) -> impl Scene {
+    let source = ItemSource::Gear(slot);
+    bsn! {
+        @paper_doll_slot_with(gear_label(slot), gear_icon(slot), center, size, bsn_list! {
+            @placed_item_tile(source)
+        })
+        CarbonDropTarget
+        TabIndex(0)
+        FocusIndicator
+        on(move |dropped: On<CarbonItemDropped>, tiles: Query<&PlacedItem>, model: Res<InventoryModel>, mut request: ResMut<InventoryRequest>| {
+            request_item_move(ItemPlace::Gear(slot), &dropped, &tiles, &model, &mut request);
+        })
+    }
+}
+
+/// A draggable gear or "to drop" tile, filled and shown by `sync_placed_items`.
+fn placed_item_tile(source: ItemSource) -> impl Scene {
+    bsn! {
+        @item_grid_tile(
+            bsn! { PlacedItemArt(source) },
+            bsn! { Text("") PlacedItemName(source) },
+            bsn! { Text("") PlacedItemAmount(source) },
+        )
+        PlacedItem(source)
+        ItemCard(source)
+        @click_to_mark()
+    }
+}
+
+/// In drop mode, a click on an item tile marks one item of its stack to drop
+/// or, in the drop zone, puts one back; ten or a hundred with the bulk
+/// modifiers held (`toggle_drop_mark`, `bulk_amount`).
+fn click_to_mark() -> impl Scene {
+    bsn! {
+        on(|click: On<PointerClick>, input: ActionInput, mode: Res<DropMode>, tiles: Query<&PlacedItem>, model: Res<InventoryModel>, mut request: ResMut<InventoryRequest>| {
+            if click.button == PointerButton::Primary {
+                toggle_drop_mark(click.entity, bulk_amount(&input), &mode, &tiles, &model, &mut request);
+            }
+        })
+    }
 }
 
 fn resources_panel() -> impl Scene {
@@ -766,11 +790,17 @@ fn resources_panel() -> impl Scene {
             Box::new(bsn! {
                 @resource_cell(
                     resource_icon(kind),
-                    kind.name(),
+                    resource_key(kind),
                     entry.highlight,
                     bsn! { Text("0") InventoryResourceAmountText(kind) },
                 )
                 CarbonReferenceTrigger(trigger)
+                // In drop mode, a click marks some of the resource to drop.
+                on(move |click: On<PointerClick>, input: ActionInput, mode: Res<DropMode>, mut request: ResMut<InventoryRequest>| {
+                    if click.button == PointerButton::Primary && mode.open {
+                        request.0.push(InventoryAction::MarkResource(kind, bulk_amount(&input)));
+                    }
+                })
             })
         })
         .collect();
@@ -784,7 +814,7 @@ fn resources_panel() -> impl Scene {
     bsn! {
         @panel(percent(100))
         Children [
-            @section_header_with_tip("Resources", RESOURCES)
+            @section_header_with_tip("inventory.resources", RESOURCES)
             --
             @resource_grid(INVENTORY_RESOURCE_COLUMNS, cells)
         ]
@@ -801,207 +831,243 @@ pub(in crate::ui) fn tipped_label(title: &'static str, description: &'static str
             column_gap: px(7),
         }
         Children [
-            @label(title)
+            @label("")
+            CarbonText(title)
             --
             @tip_marker(CarbonReference::tip(title, description))
         ]
     }
 }
 
-/// Carried items, one tile per instance (items do not stack), filled and
-/// shown by `sync_owned_items`.
+/// Carried items as a grid of cells, one item per cell (items do not
+/// stack). The bag has no slot limit: `sync_item_grids` adds cells so the grid
+/// fits the items (`bag_cells`); the inventory's right column scrolls as a
+/// whole. `sync_owned_items` fills the tiles and hides those without an
+/// item, so empty cells stay visible. Dropping an item anywhere on the grid
+/// puts it in the bag. The drop zone above the bag appears while an item is
+/// dragged; items dropped in it are marked to drop and listed there until
+/// Drop is pressed.
 fn inventory_items() -> impl Scene {
-    let tiles: Vec<_> = (0..OWNED_ITEM_SLOTS)
-        .map(|slot| {
-            bsn! {
-                @item_art_slot(
-                    bsn! { OwnedItemArt(slot) },
-                    bsn! { Text("") OwnedItemName(slot) },
-                    bsn! { Text("") },
-                )
-                OwnedItemSlot(slot)
-            }
-        })
-        .collect();
     bsn! {
         @panel(percent(100))
         Children [
-            @section_header("Carried items")
+            @drop_zone()
             --
-            @tile_grid(tiles)
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(10),
+            }
+            Children [
+                @section_header("inventory.carried")
+                --
+                @action_button("inventory.drop_open", CarbonButtonTone::Secondary)
+                Node { flex_shrink: 0.0 }
+                DropControl::OpenButton
+                on(|_activate: On<Activate>, mut mode: ResMut<DropMode>| {
+                    mode.open = true;
+                })
+            ]
             --
-            @muted_text("You are not carrying any items.", 11.0)
-            OwnedItemsEmptyText
-            --
-            @muted_text("", 11.0)
-            OwnedItemsOverflowText
+            @item_grid(ITEM_GRID_COLUMNS, bsn_list! {})
+            GrowingGrid::new(GridContents::Bag)
+            CarbonDropTarget
+            TabIndex(0)
+            FocusIndicator
+            on(|dropped: On<CarbonItemDropped>, tiles: Query<&PlacedItem>, model: Res<InventoryModel>, mut request: ResMut<InventoryRequest>| {
+                request_item_move(ItemPlace::Carried, &dropped, &tiles, &model, &mut request);
+            })
         ]
     }
 }
 
-fn player_settings_panel() -> impl Scene {
-    let defaults = crate::gameplay::player::PlayerSettings::default();
-    let spec = WindowSpec::new("Settings", WindowSize::Medium).closable();
+/// Cell `slot` of the bag, showing carried stack `slot`. `sync_item_grids`
+/// adds these as the bag fills.
+pub(in crate::ui) fn bag_cell(slot: usize) -> impl Scene {
     bsn! {
-        @game_window(32, UiLayer::Settings, spec, bsn_list! {
-            @action_button("Keybinds", CarbonButtonTone::Secondary)
-            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Keybinds); })
-            --
-            @action_button("Restore defaults", CarbonButtonTone::Ghost)
-            on(|_activate: On<Activate>, mut settings: ResMut<crate::gameplay::player::PlayerSettings>| { *settings = default(); })
-            --
-            @section_header("Camera")
-            --
-            @player_setting_control("Pan sensitivity", "Camera pan drag speed.", PlayerSettingControl::PanSensitivity, defaults.camera_pan_sensitivity, 0.0002, 0.01, 0.0001, 4)
-            --
-            @player_setting_control("Zoom sensitivity", "Scroll-wheel zoom per line.", PlayerSettingControl::ZoomSensitivity, defaults.camera_zoom_sensitivity, 0.1, 2.0, 0.05, 2)
-            --
-            @player_setting_control("Tilt scroll speed", "Camera tilt change per scroll line.", PlayerSettingControl::PitchSensitivity, defaults.camera_pitch_sensitivity, 0.002, 0.06, 0.002, 3)
-            --
-            @player_auto_lock_setting()
-            --
-            @section_header("Movement")
-            --
-            @player_setting_control("Walk speed", "Normal keyboard and click-to-move speed.", PlayerSettingControl::WalkSpeed, defaults.walk_speed, 1.0, 12.0, 0.25, 2)
-            --
-            @player_setting_control("Sprint speed", "Speed while holding Shift.", PlayerSettingControl::SprintSpeed, defaults.sprint_speed, 1.0, 20.0, 0.25, 2)
-            --
-            @action_button("Developer settings", CarbonButtonTone::Secondary)
-            on(|_activate: On<Activate>, mut state: ResMut<DeveloperSettingsPanelState>| { state.expanded = !state.expanded; })
-            --
-            Node { width: percent(100), padding: UiRect::all(px(10)), flex_direction: FlexDirection::Column, row_gap: px(8) }
-            DeveloperSettingsContentRoot
-            Visibility::Hidden
+        @item_grid_cell(bsn_list! {
+            @item_grid_tile(
+                bsn! { OwnedItemArt(slot) },
+                bsn! { Text("") OwnedItemName(slot) },
+                bsn! { Text("") OwnedItemAmount(slot) },
+            )
+            OwnedItemSlot(slot)
+            PlacedItem(ItemSource::Carried(slot))
+            ItemCard(ItemSource::Carried(slot))
+            @click_to_mark()
+        })
+        BagCell(slot)
+    }
+}
+
+/// Items on their way out, set apart from the bag: a danger-tinted box with
+/// its own title, Cancel and Drop, and the marked stacks. "Drop items" opens
+/// it; then clicking items marks their stacks (`toggle_drop_mark`), and items
+/// can also be dragged in. It also shows while an item is dragged, so it can
+/// be dropped there. `sync_drop_controls` shows its parts.
+fn drop_zone() -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            flex_direction: FlexDirection::Column,
+        }
+        DropControl::Zone
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().danger_background)))
+        template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().danger)))
+        Children [
+            // The drop target fills the box; Carbon colours its own
+            // (otherwise transparent) border while an item is over it.
+            Node {
+                width: percent(100),
+                padding: UiRect::all(px(8)),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(7)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+            }
+            CarbonDropTarget
+            on(|dropped: On<CarbonItemDropped>, tiles: Query<&PlacedItem>, model: Res<InventoryModel>, mut request: ResMut<InventoryRequest>, mut mode: ResMut<DropMode>| {
+                request_item_move(ItemPlace::ToDrop, &dropped, &tiles, &model, &mut request);
+                mode.open = true;
+            })
             Children [
-                Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: px(7) }
+                Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                }
                 Children [
-                    @eyebrow_text("DEVELOPER")
+                    Text("inventory.to_drop")
+                    CarbonText("inventory.to_drop")
+                    TextFont { font_size: px(15) }
+                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().danger)))
                     --
-                    @tip_marker(CarbonReference::tip(
-                        "Developer settings",
-                        "Experimental controls for debugging the current session."
-                    ))
+                    Text("")
+                    DropCapacityText
+                    Node { flex_grow: 1.0 }
+                    TextFont { font_size: px(13) }
+                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                    --
+                    @action_button("inventory.drop_cancel", CarbonButtonTone::Secondary)
+                    Node { flex_shrink: 0.0 }
+                    on(|_activate: On<Activate>, drag: Res<CarbonItemDrag>, mut request: ResMut<InventoryRequest>, mut mode: ResMut<DropMode>| {
+                        if !drag.is_active() {
+                            request.0.push(InventoryAction::KeepMarked);
+                            mode.open = false;
+                        }
+                    })
+                    --
+                    @drop_button()
                 ]
                 --
-                @action_button("Toggle exploration debug panel", CarbonButtonTone::Secondary)
-                on(|_activate: On<Activate>, mut state: ResMut<ExplorationDebugPanelState>| { state.visible = !state.visible; })
+                @muted_text("inventory.drop_empty", 13.0)
+                DropControl::EmptyHint
                 --
-                @action_button("Reset free-camera offset", CarbonButtonTone::Secondary)
-                on(|_activate: On<Activate>, mut cameras: Query<&mut crate::gameplay::player::GameplayCamera>| { if let Ok(mut camera) = cameras.single_mut() { camera.pan_offset = Vec3::ZERO; } })
+                @drop_panel()
             ]
+        ]
+    }
+}
+
+/// Drops the marked stacks and closes the drop zone. Items dragged onto it
+/// land in the zone around it.
+fn drop_button() -> impl Scene {
+    bsn! {
+        @action_button("inventory.drop", CarbonButtonTone::Danger)
+        Node { flex_shrink: 0.0 }
+        // A keyboard-held item activates the button to be dropped on the
+        // zone; Carbon handles that, so only a plain press drops the marked
+        // items.
+        on(|_activate: On<Activate>, drag: Res<CarbonItemDrag>, mut request: ResMut<InventoryRequest>, mut mode: ResMut<DropMode>| {
+            if !drag.is_active() {
+                request.0.push(InventoryAction::DropMarked);
+                mode.open = false;
+            }
         })
     }
 }
 
-pub(in crate::ui) fn player_setting_control(
-    title: &'static str,
-    description: &'static str,
-    control: PlayerSettingControl,
-    value: f32,
-    min: f32,
-    max: f32,
-    step: f64,
-    precision: i32,
-) -> impl Scene {
-    bsn! {
-        Node { width: percent(100), min_width: px(0), flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, column_gap: px(14), row_gap: px(6) }
-        Children [
-            Node { width: px(250), min_width: px(170) }
-            Children [ @tipped_label(title, description) ]
-            --
-            @FeathersNumberInput
-            template(move |_| Ok(control))
-            NumberInputValue::F32(value)
-            HardLimit::f32(min..=max)
-            NumberInputStep(step)
-            NumberInputPrecision(precision)
-            Node { flex_grow: 1.0, min_width: px(140) }
-            on(player_setting_value_changed)
-        ]
-    }
-}
-
-pub(in crate::ui) fn player_auto_lock_setting() -> impl Scene {
+/// Stacks marked to drop, one cell each, and how to take one back; shown
+/// while any are marked. The grid grows with them (`sync_item_grids`) and is
+/// focusable so a keyboard-held item can be put down in the zone.
+fn drop_panel() -> impl Scene {
+    let marked_resources: Vec<_> = ResourceKind::ALL.into_iter().map(marked_resource).collect();
     bsn! {
         Node {
             width: percent(100),
-            min_width: px(0),
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: px(14),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(6),
         }
+        DropControl::Marked
         Children [
-            @FeathersCheckbox
-            PlayerSettingToggle::CameraAutoLock
-            Checked
-            on(player_setting_toggle_changed)
+            @muted_text("inventory.drop_hint", 13.0)
             --
-            Node { flex_grow: 1.0 }
+            @resource_grid(INVENTORY_RESOURCE_COLUMNS, marked_resources)
+            --
+            // Shown and hidden through this wrapper: showing a node sets
+            // `Display::Flex`, which would turn the grid into a flex row.
+            Node { width: percent(100), flex_direction: FlexDirection::Column }
+            DropControl::MarkedItems
             Children [
-                @tipped_label(
-                    "Auto-lock camera while moving",
-                    "Recenters the camera when keyboard or click movement begins."
-                )
+                @item_grid(ITEM_GRID_COLUMNS, bsn_list! {})
+                GrowingGrid::new(GridContents::ToDrop)
+                TabIndex(0)
+                FocusIndicator
             ]
         ]
     }
 }
 
-pub(in crate::ui) fn player_setting_toggle_changed(
-    event: On<ValueChange<bool>>,
-    controls: Query<&PlayerSettingToggle, With<FeathersCheckbox>>,
-    mut settings: ResMut<crate::gameplay::player::PlayerSettings>,
-) {
-    let Ok(control) = controls.get(event.source) else {
-        return;
-    };
-    match control {
-        PlayerSettingToggle::CameraAutoLock => settings.camera_auto_lock = event.value,
+/// A resource marked to drop and how much; in drop mode a click takes some
+/// back (one, or ten or a hundred with the bulk modifiers).
+fn marked_resource(kind: ResourceKind) -> Box<dyn Scene> {
+    let entry = *resource_reference(kind);
+    Box::new(bsn! {
+        @resource_cell(
+            resource_icon(kind),
+            resource_key(kind),
+            entry.highlight,
+            bsn! { Text("") DropResourceAmount(kind) },
+        )
+        DropResourceCell(kind)
+        on(move |click: On<PointerClick>, input: ActionInput, mode: Res<DropMode>, mut request: ResMut<InventoryRequest>| {
+            if click.button == PointerButton::Primary && mode.open {
+                request.0.push(InventoryAction::UnmarkResource(kind, bulk_amount(&input)));
+            }
+        })
+    })
+}
+
+/// Cell `slot` of the "to drop" grid, showing marked stack `slot`.
+/// `sync_item_grids` adds these as stacks are marked.
+pub(in crate::ui) fn drop_cell(slot: usize) -> impl Scene {
+    bsn! {
+        @item_grid_cell(bsn_list! { @placed_item_tile(ItemSource::ToDrop(slot)) })
+        DropCell(slot)
     }
 }
 
-pub(in crate::ui) fn player_setting_value_changed(
-    event: On<ValueChange<f32>>,
-    controls: Query<&PlayerSettingControl, With<FeathersNumberInput>>,
-    mut settings: ResMut<crate::gameplay::player::PlayerSettings>,
-) {
-    if !event.value.is_finite() {
-        return;
-    }
-    let Ok(control) = controls.get(event.source) else {
-        return;
-    };
-    match control {
-        PlayerSettingControl::PanSensitivity => {
-            settings.camera_pan_sensitivity = event.value.clamp(0.0002, 0.01)
-        }
-        PlayerSettingControl::ZoomSensitivity => {
-            settings.camera_zoom_sensitivity = event.value.clamp(0.1, 2.0)
-        }
-        PlayerSettingControl::PitchSensitivity => {
-            settings.camera_pitch_sensitivity = event.value.clamp(0.002, 0.06)
-        }
-        PlayerSettingControl::WalkSpeed => settings.walk_speed = event.value.clamp(1.0, 12.0),
-        PlayerSettingControl::SprintSpeed => settings.sprint_speed = event.value.clamp(1.0, 20.0),
-    }
-}
 fn game_menu_modal() -> impl Scene {
-    let spec = WindowSpec::new("Game menu", WindowSize::Compact)
-        .with_help(
-            "Game menu",
-            "The current session is suspended while this menu is open.",
-        )
+    let spec = WindowSpec::new("game_menu.title", WindowSize::Compact)
+        .with_help("game_menu.title", "game_menu.help")
         .closable();
     bsn! {
         @game_window(30, UiLayer::GameMenu, spec, bsn_list! {
-            @game_menu_action("Continue", GameMenuAction::Continue, CarbonButtonTone::Primary)
+            @game_menu_action("game_menu.continue", GameMenuAction::Continue, CarbonButtonTone::Primary)
             --
-            @action_button("Settings", CarbonButtonTone::Secondary)
+            @action_button("game_menu.settings", CarbonButtonTone::Secondary)
             on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Settings); })
             --
-            @game_menu_action("Exit to main menu", GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
+            @action_button("game_menu.glossary", CarbonButtonTone::Secondary)
+            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Glossary); })
             --
-            @game_menu_action("Exit to desktop", GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
+            @game_menu_action("game_menu.exit_main", GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
+            --
+            @game_menu_action("game_menu.exit_desktop", GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
         })
     }
 }
@@ -1022,33 +1088,26 @@ fn game_menu_action(
         @action_button(label, tone)
         on(move |_activate: On<Activate>,
             mut ui: ResMut<UiStack>,
-            mut next: ResMut<NextState<AppState>>,
-            mut exit: MessageWriter<AppExit>| {
+            mut exit: ResMut<ExitRequest>| {
             ui.remove(UiLayer::GameMenu);
-            match action {
-                GameMenuAction::Continue => {}
-                GameMenuAction::ExitToMain => {
-                    ui.reset();
-                    next.set(AppState::MainMenu);
-                }
-                GameMenuAction::ExitToDesktop => {
-                    exit.write(AppExit::Success);
-                }
-            }
+            // Leaving saves first; gameplay carries the exit out.
+            exit.0 = match action {
+                GameMenuAction::Continue => None,
+                GameMenuAction::ExitToMain => Some(ExitTarget::MainMenu),
+                GameMenuAction::ExitToDesktop => Some(ExitTarget::Desktop),
+            };
         })
+
     }
 }
 
 fn pause_overlay() -> impl Scene {
-    let spec = WindowSpec::new("Paused", WindowSize::Compact)
-        .with_help(
-            "Paused",
-            "The game is paused. Close this window or press the Pause key (P by default) to resume.",
-        )
+    let spec = WindowSpec::new("pause.title", WindowSize::Compact)
+        .with_help("pause.title", "pause.help")
         .closable();
     bsn! {
         @game_window(25, UiLayer::Pause, spec, bsn_list! {
-            @action_button("Open game menu", CarbonButtonTone::Secondary)
+            @action_button("pause.open_menu", CarbonButtonTone::Secondary)
             on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
                 ui.push(UiLayer::GameMenu);
             })

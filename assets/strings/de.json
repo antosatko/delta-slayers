@@ -1,0 +1,451 @@
+{
+  "$schema": "./strings.schema.json",
+  "$language": "Deutsch",
+  "carbon": {
+    "close": "Schließen",
+    "related": "Verwandt",
+    "open_in_glossary": "Im Glossar öffnen",
+    "unknown_title": "Unbekannt",
+    "category": {
+      "tip": "Tipp",
+      "guide": "Bildschirmhilfe"
+    }
+  },
+  "menu": {
+    "title": "Delta Slayers",
+    "start": "Eine Reise beginnen",
+    "quick_load": "Schnell laden",
+    "new_game": "Neues Spiel",
+    "settings": "Einstellungen",
+    "load_save": "Spielstand laden",
+    "credits": "Mitwirkende",
+    "exit": "Zum Desktop beenden"
+  },
+  "creation": {
+    "title": "Neues Spiel",
+    "help": "Wähle, wen du spielen möchtest. Die Wahl wird mit dem Spielstand gespeichert; starte ein neues Spiel, um die andere Figur zu spielen.",
+    "choose": "Wähle deine Figur",
+    "same_rules": "Die Figuren sehen unterschiedlich aus, spielen sich aber vorerst gleich.",
+    "begin": "Beginnen"
+  },
+  "character": {
+    "dr-korba": {
+      "name": "Dr. Korba",
+      "description": "Ein Arzt im weißen Kittel, der am Stock geht."
+    },
+    "four-dice": {
+      "name": "4Dice",
+      "description": "Ein stämmiger Kämpfer in geflickter Tunika, nie weit von einem Messer entfernt."
+    }
+  },
+  "placeholder": {
+    "load_title": "Spielstand laden",
+    "load_text": "Die Auswahl und das Laden von Spielständen sind noch nicht angebunden.",
+    "credits_title": "Mitwirkende",
+    "credits_text": "Mitwirkende und Danksagungen werden hier aufgeführt."
+  },
+  "loading": {
+    "caption_1": "Die Revolution lädt… Marx lässt sich Zeit.",
+    "caption_2": "Die Arbeiter aller Länder vereinigen sich wieder. Bitte warten.",
+    "caption_3": "Kommunismus wird neu gestartet…",
+    "caption_4": "Marx.exe reagiert nicht mehr. Obama kümmert sich darum.",
+    "caption_5": "Jeder nach seiner Ladegeschwindigkeit, jedem nach seiner Geduld.",
+    "caption_6": "Der Klassenkampf wird wiederbelebt…"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "help": "Änderungen gelten sofort.",
+    "keybinds": "Tastenbelegung",
+    "restore": "Standard wiederherstellen",
+    "language": "Sprache",
+    "language_tip": "Die Sprache der Spieltexte. Texte, die einer Übersetzung fehlen, erscheinen auf Englisch.",
+    "camera": "Kamera",
+    "zoom": "Zoomgeschwindigkeit",
+    "zoom_tip": "Wie schnell das Mausrad die Kamera zoomt und neigt.",
+    "auto_lock": "Kamera beim Bewegen ausrichten",
+    "auto_lock_tip": "Zentriert die Kamera neu, sobald eine Bewegung per Tastatur oder Klick beginnt.",
+    "movement": "Bewegung",
+    "navigation": "Navigation",
+    "navigation_tip": "Klick-Bewegung umgeht Hindernisse. Ausgeschaltet läuft die Spielfigur geradewegs zum angeklickten Punkt.",
+    "developer_settings": "Entwicklereinstellungen",
+    "developer": "ENTWICKLER",
+    "developer_tip": "Experimentelle Werkzeuge zur Fehlersuche in der laufenden Sitzung.",
+    "developer_header": "Entwickler",
+    "toggle_debug": "Erkundungs-Debugfenster umschalten",
+    "reset_camera": "Freie Kameraverschiebung zurücksetzen",
+    "reveal_all": "Gesamten Fortschritt aufdecken (Cheat)",
+    "reveal_all_tip": "Zeigt jeden Glossarbegriff und alle geschwärzten oder verborgenen Texte, als wären alle Weltereignisse bekannt. Gilt überall, bis das Spiel beendet wird; der Spielstand bleibt unverändert."
+  },
+  "keybinds": {
+    "title": "Tastenbelegung",
+    "help": "Wähle eine Belegung und drücke dann eine Taste oder Maustaste. Jede Aktion hat zwei Belegungen. Entf löscht die gewählte, Esc bricht ab. Eine Taste, die einer anderen Aktion gehört, wird hierher verschoben. Esc und die linke Maustaste sind fest. Änderungen werden sofort gespeichert.",
+    "action": "AKTION",
+    "primary": "PRIMÄR",
+    "secondary": "SEKUNDÄR",
+    "fixed": "Fest",
+    "fixed_menu": "Spielmenü, Fenster schließen, abbrechen",
+    "fixed_menu_input": "Esc",
+    "fixed_click": "Zum Mauszeiger gehen, Oberfläche bedienen",
+    "fixed_click_input": "Linke Maustaste",
+    "reset": "Standard wiederherstellen",
+    "capture": "Taste drücken…",
+    "idle": "Wähle eine Belegung, um sie zu ändern.",
+    "waiting": "Drücke eine Taste oder Maustaste für {action}. Entf löscht, Esc bricht ab.",
+    "cleared": "Eine Belegung für {action} gelöscht.",
+    "restored": "Alle Belegungen auf Standard zurückgesetzt.",
+    "not_bindable": "{input} kann nicht belegt werden.",
+    "moved": "{input} löst jetzt {action} aus (vorher {previous}).",
+    "assigned": "{input} löst jetzt {action} aus.",
+    "unbound": "Nicht belegt"
+  },
+  "action": {
+    "move-forward": "Vorwärts",
+    "move-backward": "Rückwärts",
+    "move-left": "Links",
+    "move-right": "Rechts",
+    "sprint": "Sprinten",
+    "interact": "Interagieren",
+    "inventory": "Inventar",
+    "glossary": "Glossar",
+    "pause": "Pause",
+    "save-and-quit": "Speichern und zum Menü",
+    "camera-pan": "Kamera verschieben (halten und ziehen)"
+  },
+  "binding": {
+    "key": {
+      "up": "Pfeil hoch",
+      "down": "Pfeil runter",
+      "left": "Pfeil links",
+      "right": "Pfeil rechts",
+      "space": "Leertaste",
+      "enter": "Eingabe",
+      "tab": "Tab",
+      "backspace": "Rücktaste",
+      "delete": "Entf",
+      "insert": "Einfg",
+      "home": "Pos1",
+      "end": "Ende",
+      "page-up": "Bild auf",
+      "page-down": "Bild ab",
+      "shift-left": "Umschalt links",
+      "shift-right": "Umschalt rechts",
+      "control-left": "Strg links",
+      "control-right": "Strg rechts",
+      "alt-left": "Alt",
+      "alt-right": "Alt Gr",
+      "caps-lock": "Feststelltaste"
+    },
+    "mouse": {
+      "right": "Rechte Maustaste",
+      "middle": "Mittlere Maustaste",
+      "back": "Maus zurück",
+      "forward": "Maus vor"
+    }
+  },
+  "game_menu": {
+    "title": "Spielmenü",
+    "help": "Die laufende Sitzung ist angehalten, solange dieses Menü offen ist.",
+    "continue": "Weiter",
+    "settings": "Einstellungen",
+    "glossary": "Glossar",
+    "exit_main": "Zum Hauptmenü",
+    "exit_desktop": "Zum Desktop beenden"
+  },
+  "pause": {
+    "title": "Pausiert",
+    "help": "Das Spiel ist pausiert. Schließe dieses Fenster oder drücke die Pause-Taste (standardmäßig P), um fortzufahren.",
+    "open_menu": "Spielmenü öffnen"
+  },
+  "prompt": {
+    "interact": "Interagieren",
+    "use": "Benutzen"
+  },
+  "travel": {
+    "title": "Schnellreise",
+    "shop": "Laden",
+    "guild": "Gilde"
+  },
+  "guild": {
+    "title": "Gilde",
+    "help_title": "Gildenbrett",
+    "help": "Gildenaufträge und Gruppendienste erscheinen hier, sobald diese Systeme umgesetzt sind.",
+    "not_available": "NOCH NICHT VERFÜGBAR",
+    "board": "Gildenbrett",
+    "no_contracts": "Es hängen keine Aufträge aus.",
+    "services": "Gruppendienste",
+    "services_text": "Gruppendienste sind noch nicht umgesetzt."
+  },
+  "exploration": {
+    "title": "Die Wildnis erkunden",
+    "help_title": "Erkundung einrichten",
+    "help": "Passe die Karte vor dem Betreten an. Seed 0 ist immer zufällig; Zufälliger Seed wählt einen Wert, den du wiederverwenden kannst.",
+    "seed": "Seed",
+    "seed_tip": "0 = zufällig; ein positiver Wert erzeugt immer dieselbe Karte",
+    "radius": "Hex-Radius",
+    "radius_tip": "Felder von der Mitte bis zu jedem Rand (8–32)",
+    "tile_radius": "Feldradius: 6 m (fest)",
+    "height": "Höhenfaktor",
+    "height_tip": "Maßstab der größten Geländehöhe",
+    "jump": "Maximale Sprunghöhe (m)",
+    "jump_tip": "Größter Höhenunterschied, den die Spielfigur zwischen benachbarten Feldern springen kann",
+    "frequency": "Geländefrequenz",
+    "frequency_tip": "Maßstab von Hügeln und Höhenzügen",
+    "biome": "Biom-Maßstab",
+    "biome_tip": "Maßstab von Wald-, Gras- und Trockengebieten",
+    "map_size": "Geschätzte Kartengröße",
+    "map_summary": "{tiles} Hexfelder, etwa {across} Welteinheiten breit",
+    "randomize": "Zufälliger Seed",
+    "reset": "Zurücksetzen",
+    "generate": "Karte erzeugen",
+    "debug_title": "Erkundungseinstellungen (DEV)",
+    "debug_hide": "Details ausblenden",
+    "debug_details": "Seed: {seed}\nHex-Radius: {radius} ({tiles} Felder)\nFeldradius: {tile_radius} m\nHöhenfaktor: {height}\nMaximaler Sprung: {jump} m\nGeländefrequenz: {frequency}\nBiom-Maßstab: {biome}"
+  },
+  "inventory": {
+    "title": "Inventar",
+    "help_title": "Mitgeführtes Inventar",
+    "help": "Ressourcen werden gestapelt. Gegenstände sind einzelne Beutestücke. Beide zählen zur Tragkraft. Ziehe einen Gegenstand auf einen Ausrüstungsplatz, um ihn anzulegen, zurück in die Tasche, um ihn abzulegen, oder auf Fallen lassen (beim Ziehen sichtbar), um ihn zu markieren; drücke dann Fallen lassen, um die markierten Gegenstände zurückzulassen. Mit der Tastatur nimmst du einen Gegenstand mit Enter auf und legst ihn mit Enter auf einem Platz oder Raster ab. Die Inventar-Taste (standardmäßig Rechtsklick) oder Esc schließt das Inventar.",
+    "capacity": "Tragkraft",
+    "capacity_value": "Tragkraft: {used} / {max}",
+    "over_capacity": "ÜBERLADEN um {amount}",
+    "within_capacity": "Innerhalb der Tragkraft",
+    "character": "Figur",
+    "resources": "Ressourcen",
+    "carried": "Mitgeführte Gegenstände",
+    "drop": "Fallen lassen",
+    "drop_hint": "Zum Fallenlassen markiert. Drücke Fallen lassen, um sie zurückzulassen, oder ziehe sie zurück, um sie zu behalten. Beim Schließen des Inventars behältst du sie.",
+    "more_one": "+1 weiterer Gegenstand nicht angezeigt",
+    "more_many": "+{count} weitere Gegenstände nicht angezeigt"
+  },
+  "gear": {
+    "head": "Kopf",
+    "neck": "Hals",
+    "shoulders": "Schultern",
+    "torso": "Rumpf",
+    "right_arm": "R. Arm",
+    "left_arm": "L. Arm",
+    "legs": "Beine",
+    "boots": "Stiefel"
+  },
+  "item": {
+    "bolaso": {
+      "title": "Bola",
+      "body": [
+        "Zwei Eisengewichte an einer Kette, zum Werfen gemacht."
+      ],
+      "effects": [
+        "Verheddert die Beine von allem, was sie trifft."
+      ]
+    },
+    "lahvicka": {
+      "title": "Fläschchen",
+      "body": [
+        "Ein rundes Glasfläschchen mit etwas Lila, das sprudelt."
+      ],
+      "effects": [
+        "Stellt beim Trinken etwas Gesundheit wieder her."
+      ]
+    },
+    "sekacek": {
+      "title": "Hackbeil",
+      "body": [
+        "Ein schweres Küchenbeil, das mehr als Küchen gesehen hat."
+      ],
+      "effects": [
+        "Schneidet durch leichte Rüstung."
+      ]
+    },
+    "vidlicka": {
+      "title": "Goldene Gabel",
+      "body": [
+        "Eine dreizinkige Gabel aus massivem Gold, viel zu fein fürs Abendessen."
+      ],
+      "effects": [
+        "Trifft dreimal so oft, wie sie danebengeht.",
+        "Ihr Glanz zieht jeden Blick auf sich, ob Freund oder Feind."
+      ]
+    },
+    "category": "Gegenstand ({rarity})",
+    "facts_title": "Gegenstandsakte",
+    "rarity_label": "Seltenheit",
+    "capacity": "Tragkraft",
+    "effect": "Wirkung: {effect}",
+    "rarity": {
+      "common": "Gewöhnlich",
+      "uncommon": "Ungewöhnlich",
+      "rare": "Selten",
+      "epic": "Episch"
+    },
+    "stat": {
+      "attack": "Angriff",
+      "defense": "Verteidigung",
+      "vitality": "Vitalität",
+      "luck": "Glück"
+    }
+  },
+  "placeholder_resource": {
+    "iron": "Eisen",
+    "herbs": "Kräuter",
+    "crystal": "Kristall",
+    "bone": "Knochen",
+    "leather": "Leder",
+    "category": "Platzhalter-Ressource",
+    "body": "Eine für später geplante Ressource, die nur die Inventaransicht vorführt. Sie ist noch nicht erhältlich. Siehe [Ressourcen](resources)."
+  },
+  "shop": {
+    "title": "Laden",
+    "help_title": "Händler",
+    "help": "Jede Schaltfläche kauft oder verkauft eine Einheit; sie zeigt das Gold, das den Besitzer wechselt, rot für das, was du zahlst, und grün für das, was du verdienst. Eine Ressource zeigt die Änderung deiner Tragkraft genauso: rot für zusätzliches Gewicht, grün für Gewicht, das du loswirst. Käufe können dich überladen; verkaufe oder lass Waren zurück, um das zu beheben. Fahre über eine Münze oder Ressource, um zu sehen, was sie ist und wie man sie bekommt.",
+    "balance": "Guthaben",
+    "stock": "Warenangebot",
+    "goods": "Deine Waren",
+    "no_goods": "Du trägst keine Gegenstände, die du verkaufen kannst.",
+    "resources": "RESSOURCEN",
+    "items": "GEGENSTÄNDE",
+    "price": "{price} {gold}",
+    "left": "noch {stock}",
+    "stock_left": "noch {stock}, {capacity} Tragkraft",
+    "owned": "{owned} im Besitz, {capacity} Tragkraft",
+    "sold_out": "Ausverkauft",
+    "not_wanted": "Unverkäuflich"
+  },
+  "glossary": {
+    "discovered": "{count} von {total} Begriffen entdeckt",
+    "gold": {
+      "title": "Gold",
+      "category": "Ressource / Währung",
+      "body": [
+        "Münzen, die der [Händler](shop) für jeden Handel nimmt. Sie wiegen fast nichts, also belastet selbst viel davon deine [Tragkraft](capacity) kaum.",
+        "Sammle Gold an [Fundstellen](pickups) in der Welt oder verkaufe [Holz](wood), [Stein](stone) und Gegenstände im Laden."
+      ],
+      "facts_title": "Ressourcenakte",
+      "facts": [
+        "Gewicht | 100 Münzen je Tragkrafteinheit",
+        "Quellen | Fundstellen, Verkäufe",
+        "Wofür | Einkäufe im Laden"
+      ]
+    },
+    "wood": {
+      "title": "Holz",
+      "category": "Ressource / Material",
+      "body": [
+        "Gewöhnliches Baumaterial. Jedes Stück zählt zu deiner [Tragkraft](capacity).",
+        "Sammle es an Holz-[Fundstellen](pickups) oder kaufe es im [Laden](shop). {hide traded-at-shop: Der Händler kauft es auch für [Gold](gold).}"
+      ],
+      "facts_title": "Ressourcenakte",
+      "facts": [
+        "Gewicht | 1 Tragkrafteinheit je Stück",
+        "Quellen | Fundstellen, der Laden"
+      ]
+    },
+    "stone": {
+      "title": "Stein",
+      "category": "Ressource / Material",
+      "body": [
+        "Robustes Baumaterial, schwerer zu tragen als [Holz](wood).",
+        "Sammle ihn an Stein-[Fundstellen](pickups) oder kaufe ihn im [Laden](shop). {hide traded-at-shop: Der Händler kauft ihn auch für [Gold](gold).}"
+      ],
+      "facts_title": "Ressourcenakte",
+      "facts": [
+        "Gewicht | 1,5 Tragkrafteinheiten je Stück",
+        "Quellen | Fundstellen, der Laden"
+      ]
+    },
+    "capacity": {
+      "title": "Tragkraft",
+      "category": "Inventarregel",
+      "body": [
+        "Wie viel du tragen kannst. Jede [Ressource](resources) und jeder Gegenstand, den du hältst, zählt mit seinem Gewicht.",
+        "{censor exceeded-capacity: Über der Tragkraft kannst du dich nicht bewegen und weder [Portale](portals) noch die [Schnellreise](fast-travel) nutzen, bis du etwas ablegst oder verkaufst. [Fundstellen](pickups), die dich überladen würden, werden verweigert, Einkäufe im [Laden](shop) nicht.}"
+      ],
+      "facts_title": "Inventarregel",
+      "facts": [
+        "Grenze | 100 Tragkrafteinheiten",
+        "Über der Grenze | Bewegung und Reisen gesperrt",
+        "Fundstellen | Über der Grenze verweigert",
+        "Einkäufe | Über der Grenze erlaubt"
+      ]
+    },
+    "shop": {
+      "title": "Laden",
+      "category": "Ort / Stadt",
+      "body": [
+        "Der Händler verkauft [Holz](wood), [Stein](stone) und einige Gegenstände und kauft deine Waren. Jeder Handel wird in [Gold](gold) bezahlt.",
+        "Stell dich in den Laden und drücke E, um zu handeln. Der Bestand wird jede Sitzung aufgefüllt. Einkäufe können dich über deine [Tragkraft](capacity) bringen."
+      ],
+      "facts_title": "Ortsakte",
+      "facts": [
+        "Währung | Gold",
+        "Öffnen mit | E im Laden"
+      ]
+    },
+    "pickups": {
+      "title": "Fundstellen",
+      "category": "Weltobjekt",
+      "body": [
+        "Objekte in der Welt, an denen du sammeln kannst. Stell dich daneben und drücke E, um ein [Gold](gold), [Holz](wood) oder [Stein](stone) zu nehmen.",
+        "Manche erschöpfen sich, andere füllen sich nach kurzer Zeit wieder auf. Eine Fundstelle wird verweigert, wenn sie dich über deine [Tragkraft](capacity) bringen würde."
+      ]
+    },
+    "resources": {
+      "title": "Ressourcen",
+      "category": "Inventar",
+      "body": [
+        "Ressourcen werden nach Art gestapelt, und ihre Mengen zählen zu deiner [Tragkraft](capacity).",
+        "Derzeitige Ressourcen sind [Gold](gold), [Holz](wood) und [Stein](stone). Abgeblendete Einträge sind Platzhalter für später geplante Ressourcen."
+      ]
+    },
+    "fast-travel": {
+      "title": "Schnellreise",
+      "category": "Reisen",
+      "body": [
+        "Reise sofort zu einem Ort in der Stadt, den du schon besucht hast, etwa dem [Laden](shop). Die Ziele stehen im Inventar, solange du in der Stadt bist.",
+        "In der Wildnis jenseits der [Portale](portals) und über deiner [Tragkraft](capacity) ist keine Schnellreise möglich."
+      ],
+      "facts_title": "Reiseregel",
+      "facts": [
+        "Ziele | Besuchte Orte in der Stadt",
+        "Öffnen mit | Dem Inventar, in der Stadt"
+      ]
+    },
+    "portals": {
+      "title": "Portale",
+      "category": "Reisen / Weltobjekt",
+      "body": [
+        "Ein Portal in der Stadt führt zu einer erzeugten Wildniskarte. Stell dich davor und drücke E, um die Karte (Seed, Größe und Gelände) vor dem Betreten einzurichten.",
+        "{censor entered-wilderness: Ein Rückkehrportal in der Wildnis bringt dich dorthin zurück, wo du die Stadt verlassen hast.}",
+        "Portale können nicht benutzt werden, solange du über deiner [Tragkraft](capacity) bist."
+      ],
+      "facts_title": "Reiseregel",
+      "facts": [
+        "Öffnen mit | E am Portal",
+        "Über der Tragkraft | Portale gesperrt"
+      ]
+    },
+    "window": {
+      "title": "Glossar",
+      "help": "Spielbegriffe, die du entdeckt hast. Wähle einen Begriff, um mehr darüber zu lesen. Tippe ins Suchfeld, um die Liste einzugrenzen. Geschwärzte Texte und fehlende Begriffe erscheinen mit deinem Fortschritt. Hervorgehobene Wörter öffnen ihre Infokarte; deren Aktion Im Glossar öffnen oder die Glossar-Taste (standardmäßig G) bei offener Karte zeigt den Begriff hier.",
+      "terms": "Begriffe",
+      "search": "Begriffe suchen",
+      "no_matches": "Keine Begriffe passen zu deiner Suche."
+    }
+  },
+  "notice": {
+    "bought": "1 {good} für {price} {gold} gekauft.",
+    "sold": "1 {good} für {price} {gold} verkauft.",
+    "not_enough_gold": "Nicht genug {gold}: {good} kostet {price} {gold}.",
+    "out_of_stock": "{good} ist ausverkauft.",
+    "nothing_to_sell": "Du hast kein {good} zum Verkaufen.",
+    "unknown_offer": "Dieses Angebot gibt es nicht mehr.",
+    "not_at_shop": "Betritt den [Laden](shop), um zu handeln.",
+    "picked_up": "1 {resource} aufgehoben.",
+    "pickup_too_heavy": "{resource} ist zu schwer. Schaffe zuerst Platz.",
+    "pickup_cooldown": "Hier gibt es noch nichts zu holen.",
+    "over_capacity": "Über der [Tragkraft](capacity): Du kannst dich nicht bewegen oder reisen, bis du etwas ablegst oder verkaufst.",
+    "capacity_restored": "Wieder innerhalb der [Tragkraft](capacity).",
+    "fast_travel_too_heavy": "Zu schwer für die [Schnellreise](fast-travel).",
+    "fast_travel_in_wilderness": "Kehre in die Stadt zurück, bevor du die [Schnellreise](fast-travel) nutzt.",
+    "fast_travel_unknown_destination": "Dieses Ziel ist nicht verfügbar.",
+    "repeats": " (×{count})"
+  }
+}

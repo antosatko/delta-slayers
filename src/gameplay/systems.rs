@@ -1,18 +1,31 @@
-use bevy::prelude::*;
+use bevy::{prelude::*, window::WindowCloseRequested};
 
 use crate::{
     app::state::AppState,
     gameplay::controls::{ActionInput, InputAction},
     gameplay::{
-        exploration::{ActiveExplorationMap, ExplorationSession},
+        exploration::ActiveExplorationMap,
         inventory::InventoryModel,
         notifications::{FastTravelBlock, GameNotice},
-        persistence::save_game,
+        persistence::GameSnapshot,
         player::{MovementTarget, Player},
-        zones::{FastTravelRequest, TriggerBox, VisitedZones},
+        zones::{FastTravelRequest, TriggerBox},
     },
     ui::stack::UiStack,
 };
+
+/// Where leaving the current game goes. Leaving always saves first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExitTarget {
+    MainMenu,
+    Desktop,
+}
+
+/// Asks gameplay to save and leave the current game; `exit_game` carries it
+/// out. The game menu writes it, as do the Save and quit key and closing the
+/// game window.
+#[derive(Resource, Debug, Default)]
+pub struct ExitRequest(pub Option<ExitTarget>);
 
 pub(super) fn fast_travel(
     mut request: ResMut<FastTravelRequest>,
@@ -26,14 +39,7 @@ pub(super) fn fast_travel(
     let Some(kind) = request.0.take() else {
         return;
     };
-    let blocked = if active_map.0.is_some() {
-        Some(FastTravelBlock::InExplorationMap)
-    } else if !inventory.can_use_portal() {
-        Some(FastTravelBlock::OverCapacity)
-    } else {
-        None
-    };
-    if let Some(reason) = blocked {
+    if let Some(reason) = fast_travel_block(&active_map, &inventory) {
         notices.write(GameNotice::FastTravelBlocked(reason));
         return;
     }
@@ -52,6 +58,21 @@ pub(super) fn fast_travel(
     if let Ok(mut player_transform) = player.single_mut() {
         let player_height = player_transform.translation.y;
         player_transform.translation = fast_travel_spawn_position(destination, player_height);
+    }
+}
+
+/// Why fast travel is not possible right now, if it is not. The fast travel
+/// window shows the same reason.
+pub(crate) fn fast_travel_block(
+    active_map: &ActiveExplorationMap,
+    inventory: &InventoryModel,
+) -> Option<FastTravelBlock> {
+    if active_map.0.is_some() {
+        Some(FastTravelBlock::InExplorationMap)
+    } else if !inventory.can_use_portal() {
+        Some(FastTravelBlock::OverCapacity)
+    } else {
+        None
     }
 }
 
@@ -94,37 +115,63 @@ mod tests {
     }
 }
 
-pub(super) fn return_to_menu(
+/// The Save and quit key (unbound by default) saves and returns to the main
+/// menu. With a window open it closes that window instead, so the key is
+/// never pressed by accident while reading a window.
+pub(super) fn save_and_quit_key(
     input: ActionInput,
-    mut next_state: ResMut<NextState<AppState>>,
     mut ui_state: ResMut<UiStack>,
-    player_query: Query<(&Transform, &Player)>,
-    visited: Res<VisitedZones>,
-    exploration: Res<ExplorationSession>,
-    inventory: Res<InventoryModel>,
+    mut exit: ResMut<ExitRequest>,
 ) {
     if !input.just_pressed(InputAction::SaveAndQuit) {
         return;
     }
+    if ui_state.pop_top().is_none() {
+        exit.0 = Some(ExitTarget::MainMenu);
+    }
+}
 
-    if !ui_state.is_empty() {
-        ui_state.pop_top();
+/// Closing the game window during play saves first (`ExitTarget::Desktop`);
+/// on any other screen it quits at once. The window plugin leaves closing to
+/// this system (`close_when_requested` is off).
+pub(crate) fn exit_on_window_close(
+    mut requests: MessageReader<WindowCloseRequested>,
+    state: Res<State<AppState>>,
+    mut exit: ResMut<ExitRequest>,
+    mut app_exit: MessageWriter<AppExit>,
+) {
+    if requests.read().count() == 0 {
         return;
     }
+    if *state.get() == AppState::InGame {
+        exit.0 = Some(ExitTarget::Desktop);
+    } else {
+        app_exit.write(AppExit::Success);
+    }
+}
 
-    let save_state = exploration
-        .0
-        .map(|anchor| (anchor.transform.translation, anchor.yaw, anchor.pitch))
-        .or_else(|| {
-            player_query
-                .single()
-                .ok()
-                .map(|(transform, player)| (transform.translation, player.yaw, player.pitch))
-        });
-    if let Some((position, yaw, pitch)) = save_state
-        && let Err(error) = save_game(position, yaw, pitch, &visited.0, &inventory)
-    {
+/// Saves the game and leaves it as `ExitRequest` asks. A failed save is
+/// logged and does not keep the player in the game.
+pub(super) fn exit_game(
+    mut request: ResMut<ExitRequest>,
+    snapshot: GameSnapshot,
+    mut ui_state: ResMut<UiStack>,
+    mut next_state: ResMut<NextState<AppState>>,
+    mut app_exit: MessageWriter<AppExit>,
+) {
+    let Some(target) = request.0.take() else {
+        return;
+    };
+    if let Err(error) = snapshot.save() {
         warn!("Could not save the current game: {error}");
     }
-    next_state.set(AppState::MainMenu);
+    match target {
+        ExitTarget::MainMenu => {
+            ui_state.reset();
+            next_state.set(AppState::MainMenu);
+        }
+        ExitTarget::Desktop => {
+            app_exit.write(AppExit::Success);
+        }
+    }
 }

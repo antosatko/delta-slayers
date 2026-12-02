@@ -6,6 +6,10 @@
 //! has an icon, as the tinted icon alone. Every word sits in its own slot so the
 //! line wraps between words like ordinary text.
 //!
+//! `CarbonInline::Redacted` text is drawn as one bar per word, the width of
+//! the word, so censored content keeps its shape without being readable. The
+//! slot holds placeholder letters, never the hidden word.
+//!
 //! A term with a `reference` opens the shared reference card (see
 //! `reference`) when hovered, and pins it when clicked. Inside the card,
 //! lines are authored with `rich_text_links`, where terms are links that
@@ -14,8 +18,8 @@
 use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
 
 use crate::{
-    CarbonHighlight, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonTextTone,
-    CarbonTheme,
+    CarbonHighlight, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonStatus,
+    CarbonTextTone, CarbonTheme,
     reference::{ReferenceLink, reference_click},
     widgets::CARBON_ICON_ATLAS_PATH,
 };
@@ -42,6 +46,11 @@ pub struct CarbonTerm {
 pub enum CarbonInline {
     Text(String),
     Term(CarbonTerm),
+    /// Censored text, drawn as a bar per word.
+    Redacted(String),
+    /// Text in a status colour, such as a gain in the positive colour or a
+    /// cost in the danger colour.
+    Status(String, CarbonStatus),
 }
 
 impl CarbonInline {
@@ -61,8 +70,10 @@ impl CarbonRichText {
         self.0
             .iter()
             .map(|inline| match inline {
-                CarbonInline::Text(text) => text.as_str(),
-                CarbonInline::Term(term) => term.label,
+                CarbonInline::Text(text) => text.clone(),
+                CarbonInline::Term(term) => term.label.to_owned(),
+                CarbonInline::Redacted(text) => redact(text),
+                CarbonInline::Status(text, _) => text.clone(),
             })
             .collect()
     }
@@ -150,6 +161,7 @@ fn rich_slot(index: usize, font_size: f32, tone: CarbonTextTone) -> impl Scene {
         Children [
             Text("")
             RichWord
+            BackgroundColor(Color::NONE)
             TextFont { font_size: px(font_size) }
             template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().text_tone(tone))))
             --
@@ -167,11 +179,28 @@ fn rich_slot(index: usize, font_size: f32, tone: CarbonTextTone) -> impl Scene {
     }
 }
 
+/// Placeholder letters of the same length as `text`, keeping whitespace.
+fn redact(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if character.is_whitespace() {
+                character
+            } else {
+                'x'
+            }
+        })
+        .collect()
+}
+
 /// One word or term placed in a slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Token {
     word: String,
     term: Option<CarbonTerm>,
+    /// Drawn as a bar instead of text.
+    redacted: bool,
+    /// Drawn in this status colour instead of the line's tone.
+    status: Option<CarbonStatus>,
     /// Whether whitespace separates this token from the next one.
     space_after: bool,
 }
@@ -182,17 +211,21 @@ struct Token {
 fn tokenize(content: &[CarbonInline], max_slots: usize) -> Vec<Token> {
     let mut tokens: Vec<Token> = Vec::new();
     let mut word: Option<String> = None;
+    let mut word_status: Option<CarbonStatus> = None;
     let mut space_pending = false;
 
-    let flush = |tokens: &mut Vec<Token>, word: &mut Option<String>| {
-        if let Some(word) = word.take() {
-            tokens.push(Token {
-                word,
-                term: None,
-                space_after: false,
-            });
-        }
-    };
+    let flush =
+        |tokens: &mut Vec<Token>, word: &mut Option<String>, status: Option<CarbonStatus>| {
+            if let Some(word) = word.take() {
+                tokens.push(Token {
+                    word,
+                    term: None,
+                    redacted: false,
+                    status,
+                    space_after: false,
+                });
+            }
+        };
     let start_token = |tokens: &mut Vec<Token>, space_pending: &mut bool| {
         if std::mem::take(space_pending)
             && let Some(previous) = tokens.last_mut()
@@ -203,10 +236,19 @@ fn tokenize(content: &[CarbonInline], max_slots: usize) -> Vec<Token> {
 
     for inline in content {
         match inline {
-            CarbonInline::Text(text) => {
+            CarbonInline::Text(text) | CarbonInline::Status(text, _) => {
+                let status = match inline {
+                    CarbonInline::Status(_, status) => Some(*status),
+                    _ => None,
+                };
+                // A colour change starts a new word, as a term does.
+                if status != word_status {
+                    flush(&mut tokens, &mut word, word_status);
+                    word_status = status;
+                }
                 for character in text.chars() {
                     if character.is_whitespace() {
-                        flush(&mut tokens, &mut word);
+                        flush(&mut tokens, &mut word, word_status);
                         space_pending = true;
                         continue;
                     }
@@ -217,17 +259,37 @@ fn tokenize(content: &[CarbonInline], max_slots: usize) -> Vec<Token> {
                 }
             }
             CarbonInline::Term(term) => {
-                flush(&mut tokens, &mut word);
+                flush(&mut tokens, &mut word, word_status);
                 start_token(&mut tokens, &mut space_pending);
                 tokens.push(Token {
                     word: term.label.to_owned(),
                     term: Some(*term),
+                    redacted: false,
+                    status: None,
                     space_after: false,
                 });
             }
+            CarbonInline::Redacted(text) => {
+                // Each censored word is its own bar; punctuation next to it is
+                // not joined into the bar.
+                flush(&mut tokens, &mut word, word_status);
+                for (index, part) in redact(text).split_whitespace().enumerate() {
+                    let leading_space = index > 0 || text.starts_with(char::is_whitespace);
+                    space_pending |= leading_space;
+                    start_token(&mut tokens, &mut space_pending);
+                    tokens.push(Token {
+                        word: part.to_owned(),
+                        term: None,
+                        redacted: true,
+                        status: None,
+                        space_after: false,
+                    });
+                }
+                space_pending |= text.ends_with(char::is_whitespace);
+            }
         }
     }
-    flush(&mut tokens, &mut word);
+    flush(&mut tokens, &mut word, word_status);
 
     if max_slots > 0 && tokens.len() > max_slots {
         let overflow = tokens.split_off(max_slots - 1);
@@ -241,6 +303,8 @@ fn tokenize(content: &[CarbonInline], max_slots: usize) -> Vec<Token> {
         tokens.push(Token {
             word: joined.trim_end().to_owned(),
             term: None,
+            redacted: false,
+            status: None,
             space_after: false,
         });
     }
@@ -268,7 +332,7 @@ pub(crate) fn project_rich_text(
         ),
         SlotFilter,
     >,
-    mut words: Query<(&mut Node, &mut Text, &mut TextColor), WordFilter>,
+    mut words: Query<(&mut Node, &mut Text, &mut TextColor, &mut BackgroundColor), WordFilter>,
     mut icons: Query<(&mut Node, &mut ImageNode), IconFilter>,
 ) {
     for (content, style, children) in &lines {
@@ -318,19 +382,31 @@ pub(crate) fn project_rich_text(
                 _ => {}
             }
 
-            let color = term.map_or_else(
-                || theme.text_tone(style.tone),
-                |term| theme.highlight(term.highlight),
-            );
+            let redacted = token.is_some_and(|token| token.redacted);
+            let status = token.and_then(|token| token.status);
+            let color = match (term, status) {
+                (Some(term), _) => theme.highlight(term.highlight),
+                (None, Some(status)) => theme.status_color(status),
+                (None, None) => theme.text_tone(style.tone),
+            };
+            // A redacted word keeps its width but shows only the bar.
+            let (text_tone, bar) = if redacted {
+                (Color::NONE, theme.line_strong)
+            } else {
+                (color, Color::NONE)
+            };
             for part in parts {
-                if let Ok((mut node, mut text, mut text_color)) = words.get_mut(*part) {
+                if let Ok((mut node, mut text, mut text_color, mut background)) =
+                    words.get_mut(*part)
+                {
+                    background.set_if_neq(BackgroundColor(bar));
                     let word = token.filter(|_| icon.is_none()).map(|token| &token.word);
                     set_display(&mut node, word.is_some());
                     let word = word.map_or("", String::as_str);
                     if text.0 != word {
                         text.0 = word.to_owned();
                     }
-                    text_color.set_if_neq(TextColor(color));
+                    text_color.set_if_neq(TextColor(text_tone));
                 } else if let Ok((mut node, mut image)) = icons.get_mut(*part) {
                     set_display(&mut node, icon.is_some());
                     if let Some(icon) = icon {
@@ -402,6 +478,32 @@ mod tests {
         assert_eq!(
             words(&tokens),
             [("one", false, true), ("two three four", false, false)]
+        );
+    }
+
+    #[test]
+    fn redacted_text_becomes_placeholder_bars_per_word() {
+        let content = [
+            CarbonInline::text("Ask"),
+            CarbonInline::Redacted(" the elder".into()),
+            CarbonInline::text("."),
+        ];
+
+        let tokens = tokenize(&content, 16);
+
+        assert_eq!(
+            words(&tokens),
+            [
+                ("Ask", false, true),
+                ("xxx", false, true),
+                ("xxxxx", false, false),
+                (".", false, false),
+            ]
+        );
+        assert!(tokens[1].redacted && tokens[2].redacted && !tokens[3].redacted);
+        assert_eq!(
+            CarbonRichText(content.to_vec()).plain_text(),
+            "Ask xxx xxxxx."
         );
     }
 

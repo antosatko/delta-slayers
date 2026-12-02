@@ -2,16 +2,20 @@
 //! Blender (through Skein) to define where agents may walk. At runtime every
 //! tagged mesh is merged into one `ActiveNavMesh`: agents are kept on its
 //! surface and follow its height, and click-to-move and NPC chasing route
-//! across it.
+//! across it. Separate pieces whose rim edges line up (such as neighboring
+//! exploration tiles) are stitched together when their heights differ by at
+//! most the step height; in an exploration map that is its jump height.
 
 mod mesh;
 mod path;
 
 use bevy::{mesh::Indices, prelude::*};
 
+use mesh::MAX_STEP_HEIGHT;
 pub use mesh::NavMeshData;
 pub use path::find_path;
 
+use super::exploration::ActiveExplorationMap;
 use super::npc::Npc;
 use super::player::{
     MovementBlocker, MovementContact, PLAYER_VISUAL_HEIGHT, Player, move_with_collisions,
@@ -54,8 +58,9 @@ impl ActiveNavMesh {
 }
 
 /// Extracts triangles from newly loaded `NavMesh` objects, hides them, and
-/// rebuilds the merged navmesh whenever sources appear or disappear. Runs
-/// after transform propagation so world-space positions are final.
+/// rebuilds the merged navmesh whenever sources appear or disappear, or an
+/// exploration map (with its own jump height) is entered or left. Runs after
+/// transform propagation so world-space positions are final.
 pub(super) fn build_navmeshes(
     mut commands: Commands,
     pending: Query<Entity, (With<NavMesh>, Without<NavMeshSource>)>,
@@ -65,6 +70,7 @@ pub(super) fn build_navmeshes(
     sources: Query<&NavMeshSource>,
     mut removed: RemovedComponents<NavMeshSource>,
     mut active: ResMut<ActiveNavMesh>,
+    exploration: Res<ActiveExplorationMap>,
 ) {
     let mut new_sources = Vec::new();
     'roots: for root in &pending {
@@ -85,7 +91,7 @@ pub(super) fn build_navmeshes(
         new_sources.push((root, triangles));
     }
 
-    if new_sources.is_empty() && removed.read().count() == 0 {
+    if new_sources.is_empty() && removed.read().count() == 0 && !exploration.is_changed() {
         return;
     }
 
@@ -99,7 +105,7 @@ pub(super) fn build_navmeshes(
             .entity(root)
             .insert((Visibility::Hidden, NavMeshSource { triangles }));
     }
-    active.0 = NavMeshData::build(&all);
+    active.0 = NavMeshData::build_with_max_step(&all, max_step(&exploration));
     match &active.0 {
         Some(nav) => info!(
             "Navmesh ready: {} walkable triangles from {} source triangles",
@@ -109,6 +115,14 @@ pub(super) fn build_navmeshes(
         None if !all.is_empty() => warn!("NavMesh objects contain no walkable triangles"),
         None => {}
     }
+}
+
+/// Exploration tiles are joined wherever the map lets the player jump between
+/// them; elsewhere agents use the default step height.
+fn max_step(exploration: &ActiveExplorationMap) -> f32 {
+    exploration.0.map_or(MAX_STEP_HEIGHT, |map| {
+        map.config.max_jump_height.max(MAX_STEP_HEIGHT)
+    })
 }
 
 fn append_triangles(mesh: &Mesh, transform: &GlobalTransform, out: &mut Vec<[Vec3; 3]>) {
@@ -149,9 +163,12 @@ pub(super) fn reset_navmesh(mut active: ResMut<ActiveNavMesh>) {
     active.0 = None;
 }
 
-/// Moves a circular agent from `start` by `delta`, kept on the navmesh (when
-/// one governs it) and out of internal blockers such as generated exploration
-/// walls. Height is left to `settle_agents_on_navmesh`.
+/// Moves a circular agent from `start` by `delta`. When a navmesh governs it,
+/// the navmesh's edges are its only walls; otherwise it is kept out of
+/// internal blockers such as generated exploration walls. Blockers are ignored
+/// on a navmesh because routes follow the navmesh's edges exactly, and the
+/// generated cliff walls overlap tile corners, which would snag an agent
+/// walking around a corner. Height is left to `settle_agents_on_navmesh`.
 pub(super) fn move_agent<'a>(
     nav: Option<&NavMeshData>,
     blockers: impl IntoIterator<Item = &'a GlobalTransform> + Copy,
@@ -161,13 +178,14 @@ pub(super) fn move_agent<'a>(
 ) -> Vec3 {
     move_with_collisions(start, delta, |candidate, intended| {
         let into = |normal: Vec3| intended.dot(normal) < -1e-5;
-        if let Some(contact) = nav.and_then(|nav| nav.contact(candidate, radius))
-            && (contact.off_mesh || into(contact.normal))
-        {
-            return Some(MovementContact {
-                normal: contact.normal,
-                penetration: contact.penetration,
-            });
+        if let Some(nav) = nav {
+            return nav
+                .contact(candidate, radius)
+                .filter(|contact| contact.off_mesh || into(contact.normal))
+                .map(|contact| MovementContact {
+                    normal: contact.normal,
+                    penetration: contact.penetration,
+                });
         }
         blockers.into_iter().find_map(|blocker| {
             let contact = movement_collision_contact(candidate, blocker)?;

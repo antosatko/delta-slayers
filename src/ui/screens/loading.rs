@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use delta_slayers_ui::CarbonTheme;
+use delta_slayers_ui::{CarbonText, CarbonTheme};
 use std::{
     collections::hash_map::RandomState,
     hash::{BuildHasher, Hash, Hasher},
@@ -8,13 +8,14 @@ use std::{
 
 use crate::app::state::AppState;
 
+/// Strings keys of the loading captions; one is picked at random.
 const LOADING_CAPTIONS: [&str; 6] = [
-    "Loading the revolution… Marx is taking his sweet time.",
-    "The workers of the world are reuniting. Please wait.",
-    "Rebooting communism…",
-    "Marx.exe has stopped responding. Obama is on it.",
-    "From each according to his loading speed, to each according to his patience.",
-    "Resurrecting the class struggle…",
+    "loading.caption_1",
+    "loading.caption_2",
+    "loading.caption_3",
+    "loading.caption_4",
+    "loading.caption_5",
+    "loading.caption_6",
 ];
 
 #[derive(Component, Clone, Copy, Default)]
@@ -85,7 +86,8 @@ fn loading_content() -> impl Scene {
                 align_items: AlignItems::Center,
             }
             Children [
-                Text(caption)
+                Text("")
+                CarbonText(caption)
                 TextFont {
                     font_size: px(24),
                 }

@@ -1,12 +1,17 @@
-use bevy::{prelude::*, ui_widgets::Activate};
+use bevy::{
+    feathers::controls::{ButtonVariant, FeathersButton},
+    prelude::*,
+    ui_widgets::Activate,
+};
 use delta_slayers_ui::{
-    CarbonButtonTone, CarbonReferenceTrigger, CarbonRichText, CarbonTextTone, CarbonTheme,
-    WindowSize, WindowSpec, action_button, eyebrow_text, item_art_card, item_art_slot, muted_text,
-    panel, resource_grid, resource_trade_cell, rich_text, section_header, tile_grid,
-    tile_with_actions, window_split, window_summary,
+    CarbonReferenceTrigger, CarbonRichText, CarbonText, CarbonTextTone, CarbonTheme, WindowSize,
+    WindowSpec, eyebrow_text, item_art_card, item_art_slot, muted_text, panel, resource_grid,
+    resource_trade_cell, rich_text, section_header, tile_grid, tile_with_actions, window_split,
+    window_summary,
 };
 
 use crate::{
+    gameplay::controls::ActionInput,
     gameplay::{
         inventory::{InventoryModel, ItemKind, ResourceKind},
         shop::{BUY_OFFERS, SELL_OFFERS, ShopAction, ShopGood, ShopRequest},
@@ -14,15 +19,14 @@ use crate::{
     },
     ui::{
         inventory::{
-            InventoryCapacityText, OWNED_ITEM_SLOTS, OwnedItemArt, OwnedItemName, OwnedItemSlot,
-            OwnedItemsEmptyText, OwnedItemsOverflowText, item_art_path, resource_icon,
-            resource_reference,
+            GridContents, GrowingGrid, InventoryCapacityText, ItemSource, OwnedItemAmount,
+            OwnedItemArt, OwnedItemName, OwnedItemSlot, OwnedItemsEmptyText, bulk_amount,
+            item_art_path, resource_icon, resource_reference,
         },
-        shop::{
-            SHOP_DETAIL_SLOTS, ShopBalanceText, ShopBuyDetailText, ShopSellDetailText,
-            ShopSellItemText,
-        },
+        items::{ItemCard, item_reference},
+        shop::{SHOP_BUTTON_SLOTS, SHOP_DETAIL_SLOTS, ShopLabel},
         stack::UiLayer,
+        strings::{item_key, resource_key},
     },
 };
 
@@ -35,25 +39,23 @@ use super::window::game_window;
 /// below. "Your goods" lists only carried items, one tile per instance.
 /// Prices show the coin icon; hovering it or a resource cell explains it.
 pub(in crate::ui) fn shop_panel() -> impl Scene {
-    let spec = WindowSpec::new("Shop", WindowSize::Large)
-        .with_help(
-            "Merchant",
-            "Each button buys or sells one unit at the price shown. Purchases may take you over capacity; sell or leave goods to recover. Hover a coin or resource to see what it is and how to get it.",
-        )
+    let spec = WindowSpec::new("shop.title", WindowSize::Large)
+        .with_help("shop.help_title", "shop.help")
         .closable();
     bsn! {
         @game_window(10, UiLayer::Panel(ZoneKind::Shop), spec, bsn_list! {
             @window_summary(bsn_list! {
-                Text("Balance")
+                Text("")
+                CarbonText("shop.balance")
                 TextFont { font_size: px(13) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 --
                 @rich_text(2, 20.0, CarbonTextTone::Ink, CarbonRichText::default())
-                ShopBalanceText
+                ShopLabel::Balance
                 --
                 Text("")
                 InventoryCapacityText
-                TextFont { font_size: px(12) }
+                TextFont { font_size: px(13) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
             })
             --
@@ -66,11 +68,11 @@ fn merchant_stock_panel() -> impl Scene {
     let mut resources = Vec::new();
     let mut items = Vec::new();
     for (index, offer) in BUY_OFFERS.iter().enumerate() {
-        let caption = bsn! { @price_caption() ShopBuyDetailText(index) };
+        let caption = bsn! { @price_caption() ShopLabel::BuyDetail(index) };
         let buy = bsn! {
-            @action_button("Buy", CarbonButtonTone::Primary)
-            on(move |_activate: On<Activate>, mut request: ResMut<ShopRequest>| {
-                request.0 = Some(ShopAction::Buy(index));
+            @trade_button(ShopLabel::BuyButton(index))
+            on(move |_activate: On<Activate>, input: ActionInput, mut request: ResMut<ShopRequest>| {
+                request.0 = Some((ShopAction::Buy(index), bulk_amount(&input)));
             })
         };
         match offer.good {
@@ -78,11 +80,11 @@ fn merchant_stock_panel() -> impl Scene {
             ShopGood::Item(kind) => items.push(item_offer(kind, caption, buy)),
         }
     }
-    goods_panel("Merchant stock", resources, bsn! { @tile_grid(items) })
+    goods_panel("shop.stock", resources, bsn! { @tile_grid(items) })
 }
 
 /// The player's side: resources the merchant buys, then one tile per carried
-/// item instance (items do not stack), each sold individually.
+/// item stack, showing its amount; Sell sells one item from the stack.
 fn your_goods_panel() -> impl Scene {
     let resources: Vec<_> = SELL_OFFERS
         .iter()
@@ -90,20 +92,19 @@ fn your_goods_panel() -> impl Scene {
         .filter_map(|(index, offer)| match offer.good {
             ShopGood::Resource(kind) => Some(resource_offer(
                 kind,
-                bsn! { @price_caption() ShopSellDetailText(index) },
+                bsn! { @price_caption() ShopLabel::SellDetail(index) },
                 bsn! {
-                    @action_button("Sell", CarbonButtonTone::Secondary)
-                    on(move |_activate: On<Activate>, mut request: ResMut<ShopRequest>| {
-                        request.0 = Some(ShopAction::Sell(index));
+                    @trade_button(ShopLabel::SellButton(index))
+                    on(move |_activate: On<Activate>, input: ActionInput, mut request: ResMut<ShopRequest>| {
+                        request.0 = Some((ShopAction::Sell(index), bulk_amount(&input)));
                     })
                 },
             )),
             ShopGood::Item(_) => None,
         })
         .collect();
-    let items: Vec<_> = (0..OWNED_ITEM_SLOTS).map(owned_item_offer).collect();
     goods_panel(
-        "Your goods",
+        "shop.goods",
         resources,
         bsn! {
             Node {
@@ -112,33 +113,35 @@ fn your_goods_panel() -> impl Scene {
                 row_gap: px(8),
             }
             Children [
-                @tile_grid(items)
+                // One tile per carried stack; `sync_item_grids` adds tiles as
+                // the player carries more kinds of item.
+                @tile_grid(bsn_list! {})
+                GrowingGrid::new(GridContents::ShopGoods)
                 --
-                @muted_text("You are not carrying any items to sell.", 11.0)
+                @muted_text("shop.no_goods", 13.0)
                 OwnedItemsEmptyText
-                --
-                @muted_text("", 11.0)
-                OwnedItemsOverflowText
             ]
         },
     )
 }
 
-/// Tile for carried item `slot`, filled and shown by `sync_owned_items`. Its
-/// Sell button sells exactly that item instance.
-fn owned_item_offer(slot: usize) -> impl Scene {
+/// Tile for carried stack `slot`, filled and shown by `sync_owned_items`. Its
+/// Sell button sells one item from that stack.
+pub(in crate::ui) fn owned_item_offer(slot: usize) -> impl Scene {
     bsn! {
         @tile_with_actions(
             item_art_slot(
-                bsn! { OwnedItemArt(slot) },
+                // Hovering the artwork or name shows the item's card; the
+                // Sell button below does not.
+                bsn! { OwnedItemArt(slot) ItemCard(ItemSource::Carried(slot)) },
                 bsn! { Text("") OwnedItemName(slot) },
-                bsn! { @price_caption() ShopSellItemText(slot) },
+                bsn! { Text("") OwnedItemAmount(slot) },
             ),
             bsn_list! {
-                @action_button("Sell", CarbonButtonTone::Secondary)
-                on(move |_activate: On<Activate>, inventory: Res<InventoryModel>, mut request: ResMut<ShopRequest>| {
+                @trade_button(ShopLabel::SellItemButton(slot))
+                on(move |_activate: On<Activate>, input: ActionInput, inventory: Res<InventoryModel>, mut request: ResMut<ShopRequest>| {
                     if let Some(item) = inventory.items().get(slot) {
-                        request.0 = Some(ShopAction::SellItem(item.id));
+                        request.0 = Some((ShopAction::SellItem(item.id), bulk_amount(&input)));
                     }
                 })
             },
@@ -162,18 +165,34 @@ fn goods_panel(
         Children [
             @section_header(title)
             --
-            @eyebrow_text("RESOURCES")
+            @eyebrow_text("shop.resources")
             --
             @resource_grid(SHOP_RESOURCE_COLUMNS, resources)
             --
-            @eyebrow_text("ITEMS")
+            @eyebrow_text("shop.items")
             --
             @{items}
         ]
     }
 }
 
-/// Price and stock line, filled by `sync_shop_view_model`.
+/// A trade button labelled with the gold that changes hands, signed and
+/// coloured by direction ("− 12" to buy, "+5" to sell); filled by
+/// `sync_shop_view_model` through `label`.
+fn trade_button(label: ShopLabel) -> impl Scene {
+    bsn! {
+        @FeathersButton {
+            @variant: ButtonVariant::Normal,
+            @caption: bsn_list! {
+                @rich_text(SHOP_BUTTON_SLOTS, 13.0, CarbonTextTone::Ink, CarbonRichText::default())
+                label
+            }
+        }
+    }
+}
+
+/// Stock or amount owned and the capacity change; filled by
+/// `sync_shop_view_model`.
 fn price_caption() -> impl Scene {
     rich_text(
         SHOP_DETAIL_SLOTS,
@@ -183,21 +202,30 @@ fn price_caption() -> impl Scene {
     )
 }
 
-/// A resource offer as a compact one-line cell: icon, name over price, and the
-/// trade button. Hovering the cell explains the resource.
+/// A resource offer as a compact one-line cell: icon, name over its caption,
+/// and the trade button. Hovering the icon or name explains the resource.
 fn resource_offer(kind: ResourceKind, caption: impl Scene, action: impl Scene) -> Box<dyn Scene> {
     let entry = *resource_reference(kind);
-    let trigger = Some(entry);
     Box::new(bsn! {
-        @resource_trade_cell(resource_icon(kind), kind.name(), entry.highlight, caption, bsn_list! { @{action} })
-        CarbonReferenceTrigger(trigger)
+        @resource_trade_cell(
+            resource_icon(kind),
+            resource_key(kind),
+            entry.highlight,
+            Some(entry),
+            caption,
+            bsn_list! { @{action} }
+        )
     })
 }
 
 /// An item offer as an artwork tile with its trade button underneath.
 fn item_offer(kind: ItemKind, caption: impl Scene, action: impl Scene) -> Box<dyn Scene> {
+    let card = Some(item_reference(kind));
     Box::new(tile_with_actions(
-        item_art_card(item_art_path(kind), kind.name(), caption),
+        bsn! {
+            @item_art_card(item_art_path(kind), item_key(kind), caption)
+            CarbonReferenceTrigger(card)
+        },
         bsn_list! { @{action} },
     ))
 }

@@ -1,3 +1,4 @@
+use crate::strings::{CarbonText, CarbonUppercase};
 use bevy::{
     app::Propagate,
     feathers::focus::FocusIndicator,
@@ -16,8 +17,8 @@ use bevy::{
 };
 
 use crate::{
-    CarbonButtonTone, CarbonHighlight, CarbonReference, CarbonReferenceTrigger, CarbonSelection,
-    CarbonStatus, CarbonTheme,
+    CarbonButtonTone, CarbonDragItem, CarbonHighlight, CarbonReference, CarbonReferenceTrigger,
+    CarbonSelection, CarbonStatus, CarbonTheme,
     reference::{ReferenceLink, reference_click},
     theme::{CarbonButtonStyle, CarbonTab},
 };
@@ -188,6 +189,7 @@ pub fn page_title(title: &'static str) -> impl Scene {
         }
         Children [
             Text(title)
+            CarbonText(title)
             // Titles are one line. A wrapping title is measured as one word per
             // line and reserves that height even when it fits.
             TextLayout { linebreak: LineBreak::NoWrap }
@@ -222,6 +224,7 @@ pub fn page_header(
             }
             Children [
                 Text(title)
+                CarbonText(title)
                 // Titles are one line. A wrapping title is measured as one word per
                 // line and reserves that height even when it fits.
                 TextLayout { linebreak: LineBreak::NoWrap }
@@ -298,7 +301,7 @@ pub fn screen_tab(label: &'static str, selected: bool) -> impl Scene {
     bsn! {
         @FeathersButton {
             @variant: variant,
-            @caption: bsn! { @caption(label) }
+            @caption: bsn! { @caption(label) CarbonText(label) }
         }
         CarbonTab { selected }
     }
@@ -315,6 +318,7 @@ pub fn section_header(title: &'static str) -> impl Scene {
         }
         Children [
             Text(title)
+            CarbonText(title)
             TextFont { font_size: px(15) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
@@ -332,7 +336,7 @@ pub fn action_button(label: &'static str, tone: CarbonButtonTone) -> impl Scene 
     bsn! {
         @FeathersButton {
             @variant: variant,
-            @caption: bsn! { @caption(label) }
+            @caption: bsn! { @caption(label) CarbonText(label) }
         }
     }
 }
@@ -341,15 +345,19 @@ pub fn action_button(label: &'static str, tone: CarbonButtonTone) -> impl Scene 
 pub fn muted_text(value: &'static str, size: f32) -> impl Scene {
     bsn! {
         Text(value)
+        CarbonText(value)
         TextFont { font_size: px(size) }
         template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
     }
 }
 
-/// Small category/eyebrow label used above primary content.
+/// Small category/eyebrow label used above primary content, shown in
+/// capitals (`CarbonUppercase`); write its string in sentence case.
 pub fn eyebrow_text(value: &'static str) -> impl Scene {
     bsn! {
         Text(value)
+        CarbonText(value)
+        CarbonUppercase
         TextFont { font_size: px(10) }
         template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
     }
@@ -370,27 +378,37 @@ pub fn key_hint_with(key: impl Scene, label: &'static str) -> impl Scene {
             column_gap: px(8),
         }
         Children [
-            Node {
-                min_height: px(22),
-                padding: UiRect::axes(px(8), px(3)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border_radius: BorderRadius::all(px(5)),
-            }
-            template(|ctx| {
-                let theme = ctx.resource::<CarbonTheme>();
-                Ok(BackgroundColor(theme.status_background(CarbonStatus::Neutral)))
-            })
-            Children [
-                @{key}
-                TextFont { font_size: px(10) }
-                template(|ctx| {
-                    let theme = ctx.resource::<CarbonTheme>();
-                    Ok(TextColor(theme.status_color(CarbonStatus::Neutral)))
-                })
-            ]
+            @key_badge(key)
             --
             @muted_text(label, 12.0)
+        ]
+    }
+}
+
+/// A key cap on its own, such as the Interact key beside an action. `key`
+/// provides the `Text` (projection can keep it on the current binding).
+pub fn key_badge(key: impl Scene) -> impl Scene {
+    bsn! {
+        Node {
+            min_height: px(22),
+            min_width: px(22),
+            flex_shrink: 0.0,
+            padding: UiRect::axes(px(8), px(3)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(px(5)),
+        }
+        template(|ctx| {
+            let theme = ctx.resource::<CarbonTheme>();
+            Ok(BackgroundColor(theme.status_background(CarbonStatus::Neutral)))
+        })
+        Children [
+            @{key}
+            TextFont { font_size: px(10) }
+            template(|ctx| {
+                let theme = ctx.resource::<CarbonTheme>();
+                Ok(TextColor(theme.status_color(CarbonStatus::Neutral)))
+            })
         ]
     }
 }
@@ -493,6 +511,7 @@ pub fn gear_slot(label: &'static str, icon: CarbonIcon) -> impl Scene {
             @watermark(icon, 46.0, false)
             --
             Text(label)
+            CarbonText(label)
             TextFont { font_size: px(10) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
@@ -503,11 +522,17 @@ pub fn gear_slot(label: &'static str, icon: CarbonIcon) -> impl Scene {
 /// equipped item's artwork fits them the same way.
 pub const PAPER_DOLL_SLOT_SIZE: f32 = 50.0;
 
-/// Equipment on a character: `image_path` (a full-body portrait) drawn at
-/// `size`, with `slots` from `paper_doll_slot` placed over the body parts they
-/// equip. Slot positions are in the same `size` coordinates. The doll is
-/// centred in its parent.
-pub fn paper_doll(image_path: &'static str, size: Vec2, slots: impl SceneList) -> impl Scene {
+/// Equipment on a character: a `canvas`-sized area with `image_path` (a
+/// full-body portrait) drawn in its `portrait` rectangle, and `slots` from
+/// `paper_doll_slot` placed in canvas coordinates. Make the canvas larger
+/// than the portrait to place slots beside the figure rather than over it.
+/// The doll is centred in its parent.
+pub fn paper_doll(
+    image_path: &'static str,
+    canvas: Vec2,
+    portrait: Rect,
+    slots: impl SceneList,
+) -> impl Scene {
     bsn! {
         Node {
             width: percent(100),
@@ -516,49 +541,253 @@ pub fn paper_doll(image_path: &'static str, size: Vec2, slots: impl SceneList) -
         }
         Children [
             Node {
-                width: px(size.x),
-                height: px(size.y),
+                width: px(canvas.x),
+                height: px(canvas.y),
                 flex_shrink: 0.0,
                 position_type: PositionType::Relative,
             }
-            template(move |ctx| {
-                let image = ctx.resource::<AssetServer>().load(image_path);
-                Ok(ImageNode::new(image).with_mode(NodeImageMode::Stretch))
-            })
             Children [
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(portrait.min.x),
+                    top: px(portrait.min.y),
+                    width: px(portrait.width()),
+                    height: px(portrait.height()),
+                }
+                template(move |ctx| {
+                    let image = ctx.resource::<AssetServer>().load(image_path);
+                    Ok(ImageNode::new(image).with_mode(NodeImageMode::Stretch))
+                })
+                --
                 {slots}
             ]
         ]
     }
 }
 
+/// Strings key of the description on an equipment slot's reference card.
+pub const GEAR_SLOT_TIP: &str = "carbon.gear_slot";
+
 /// A square, slightly transparent equipment slot centred on `center` (in the
-/// `paper_doll`'s coordinates), so the body part stays visible behind it. It
-/// matches the item tiles' surface and corner radius, with the slot's icon
-/// above a small label.
+/// `paper_doll`'s canvas coordinates), so anything behind it stays visible. It
+/// matches the item tiles' surface and corner radius and shows the slot's
+/// icon; `label` (a strings key) names the slot in a reference card shown on
+/// hover or focus, as a label would not fit the slot without abbreviating.
 pub fn paper_doll_slot(label: &'static str, icon: CarbonIcon, center: Vec2) -> impl Scene {
-    let corner = center - Vec2::splat(PAPER_DOLL_SLOT_SIZE * 0.5);
+    paper_doll_slot_with(label, icon, center, PAPER_DOLL_SLOT_SIZE, bsn_list! {})
+}
+
+/// A `paper_doll_slot` of side `size` that can show an equipped item: `item`
+/// is drawn over the icon and label, typically an `item_grid_tile` that
+/// projection hides while the slot is empty. Smaller slots suit a wide
+/// character whose body parts sit close together.
+pub fn paper_doll_slot_with(
+    label: &'static str,
+    icon: CarbonIcon,
+    center: Vec2,
+    size: f32,
+    item: impl SceneList,
+) -> impl Scene {
+    let corner = center - Vec2::splat(size * 0.5);
+    let icon_size = (size * 0.56).round();
+    let reference = Some(CarbonReference::tip(label, GEAR_SLOT_TIP));
     bsn! {
         Node {
             position_type: PositionType::Absolute,
             left: px(corner.x),
             top: px(corner.y),
-            width: px(PAPER_DOLL_SLOT_SIZE),
-            height: px(PAPER_DOLL_SLOT_SIZE),
+            width: px(size),
+            height: px(size),
             overflow: Overflow::clip(),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             row_gap: px(1),
+            border: UiRect::all(px(2)),
             border_radius: BorderRadius::all(px(7)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt.with_alpha(0.78))))
+        CarbonReferenceTrigger(reference)
         Children [
-            @carbon_icon(icon, 24.0, GlyphTone::Watermark(false))
+            @carbon_icon(icon, icon_size, GlyphTone::Watermark(false))
             --
-            Text(label)
-            TextFont { font_size: px(9) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+            {item}
+        ]
+    }
+}
+
+const ITEM_GRID_GAP: f32 = 4.0;
+/// `item_grid`'s padding and border on each side.
+const ITEM_GRID_INSET: f32 = ITEM_GRID_GAP + 2.0;
+
+/// Smallest side of an `item_grid` cell. A narrower grid fits fewer cells per
+/// row instead of shrinking them further, so artwork and names stay legible.
+pub const ITEM_GRID_MIN_CELL: f32 = 52.0;
+
+/// An `item_grid`'s columns: at most `max_columns`, fewer when cells would
+/// get smaller than `ITEM_GRID_MIN_CELL` (`fit_item_grid_columns`). `columns`
+/// is the current count, for code that fills whole rows.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CarbonItemGrid {
+    pub max_columns: u16,
+    pub columns: u16,
+}
+
+impl Default for CarbonItemGrid {
+    fn default() -> Self {
+        Self {
+            max_columns: 1,
+            columns: 1,
+        }
+    }
+}
+
+/// Columns of `min_cell`-wide cells with `gap` between them that fit in
+/// `width`, between 1 and `max_columns`.
+pub fn fitting_columns(width: f32, min_cell: f32, gap: f32, max_columns: u16) -> u16 {
+    let fit = ((width + gap) / (min_cell + gap)).floor();
+    if fit.is_finite() {
+        (fit as u16).clamp(1, max_columns.max(1))
+    } else {
+        max_columns.max(1)
+    }
+}
+
+fn grid_columns(columns: u16) -> Vec<RepeatedGridTrack> {
+    vec![RepeatedGridTrack::minmax(
+        columns,
+        MinTrackSizingFunction::Px(0.0),
+        MaxTrackSizingFunction::Fraction(1.0),
+    )]
+}
+
+/// Fits each `item_grid` to its width (from the last layout), so cells
+/// shrink with the grid only down to `ITEM_GRID_MIN_CELL` and then rows hold
+/// fewer cells. Runs before layout, so a change is laid out the same frame.
+pub(crate) fn fit_item_grid_columns(
+    mut grids: Query<(&mut CarbonItemGrid, &mut Node, &ComputedNode)>,
+) {
+    for (mut grid, mut node, computed) in &mut grids {
+        let width = computed.size().x * computed.inverse_scale_factor() - 2.0 * ITEM_GRID_INSET;
+        if width <= 0.0 {
+            continue;
+        }
+        let columns = fitting_columns(width, ITEM_GRID_MIN_CELL, ITEM_GRID_GAP, grid.max_columns);
+        if grid.columns != columns {
+            grid.columns = columns;
+            node.grid_template_columns = grid_columns(columns);
+        }
+    }
+}
+
+/// A visible grid of square item cells on a recessed surface, like a bag's
+/// slots: up to `columns` cells per row, sized to share the grid's width.
+/// When the grid is too narrow for that many cells of `ITEM_GRID_MIN_CELL`,
+/// rows hold fewer (`CarbonItemGrid`). Its transparent border shows when the
+/// grid is a `CarbonDropTarget` with an item over it.
+pub fn item_grid(columns: u16, cells: impl SceneList) -> impl Scene {
+    bsn! {
+        CarbonItemGrid { max_columns: columns, columns }
+        Node {
+            width: percent(100),
+            min_width: px(0),
+            min_height: px(40),
+            padding: UiRect::all(px(ITEM_GRID_GAP)),
+            border: UiRect::all(px(2)),
+            display: Display::Grid,
+            grid_template_columns: {grid_columns(columns)},
+
+            align_content: AlignContent::Start,
+            column_gap: px(ITEM_GRID_GAP),
+            row_gap: px(ITEM_GRID_GAP),
+            border_radius: BorderRadius::all(px(6)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+        Children [
+            {cells}
+        ]
+    }
+}
+
+/// One square cell of an `item_grid`, as wide as its column, outlined so
+/// empty cells still read as slots. `tile` is drawn inside it (an
+/// `item_grid_tile`, or nothing).
+pub fn item_grid_cell(tile: impl SceneList) -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            aspect_ratio: {Some(1.0)},
+            align_self: AlignSelf::Start,
+            position_type: PositionType::Relative,
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
+        template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
+        Children [
+            {tile}
+        ]
+    }
+}
+
+/// An item filling its cell or gear slot: artwork with a strip along the
+/// bottom holding its name and, at the right, its amount (as the shop shows
+/// stock). It can be dragged onto a `CarbonDropTarget`, and is focusable so
+/// the keyboard can pick it up. `art` patches the image node (add a marker;
+/// projection sets its `ImageNode`); `label` and `amount` provide the name
+/// and amount `Text`s.
+pub fn item_grid_tile(art: impl Scene, label: impl Scene, amount: impl Scene) -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            width: percent(100),
+            height: percent(100),
+            overflow: Overflow::clip(),
+            border_radius: BorderRadius::all(px(4)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_raised)))
+        CarbonDragItem
+        TabIndex(0)
+        FocusIndicator
+        Children [
+            Node {
+                width: percent(100),
+                height: percent(100),
+            }
+            ImageNode
+            Pickable::IGNORE
+            @{art}
+            --
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                bottom: px(0),
+                padding: UiRect::axes(px(4), px(2)),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(3),
+            }
+            Pickable::IGNORE
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep.with_alpha(0.8))))
+            Children [
+                @{label}
+                Node { min_width: px(0), flex_shrink: 1.0, overflow: Overflow::clip() }
+                Pickable::IGNORE
+                TextFont { font_size: px(9) }
+                TextLayout { linebreak: LineBreak::NoWrap }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+                --
+                @{amount}
+                Node { flex_shrink: 0.0 }
+                Pickable::IGNORE
+                TextFont { font_size: px(9) }
+                TextLayout { linebreak: LineBreak::NoWrap }
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
+            ]
         ]
     }
 }
@@ -580,6 +809,7 @@ pub fn badge(label: &'static str, status: CarbonStatus) -> impl Scene {
         })
         Children [
             Text(label)
+            CarbonText(label)
             TextFont { font_size: px(10) }
             template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().status_color(status))))
         ]
@@ -610,6 +840,7 @@ pub fn stat_bar(
             }
             Children [
                 Text(label)
+                CarbonText(label)
                 Node { min_width: px(0), flex_shrink: 1.0 }
                 TextFont { font_size: px(12) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
@@ -620,6 +851,7 @@ pub fn stat_bar(
                 }
                 --
                 Text(value)
+                CarbonText(value)
                 TextFont { font_size: px(12) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             ]
@@ -733,10 +965,13 @@ fn tile_frame(selected: bool) -> impl Scene {
     }
 }
 
-/// Name and caption overlaid at the bottom of a tile. Icon tiles use a
-/// translucent strip so the watermark shows through behind the text.
+/// Name and caption overlaid in one row along the bottom of a tile, name on
+/// the left and caption on the right, so the strip covers as little of the
+/// artwork as possible. Icon tiles use a translucent strip so the watermark
+/// shows through behind the text.
+/// `label` is a strings key, like every Carbon label.
 fn tile_caption_strip(label: &'static str, caption: impl Scene, translucent: bool) -> impl Scene {
-    tile_caption_strip_with(bsn! { Text(label) }, caption, translucent)
+    tile_caption_strip_with(bsn! { Text(label) CarbonText(label) }, caption, translucent)
 }
 
 /// `tile_caption_strip` with a caller-supplied name scene that provides the `Text`.
@@ -753,21 +988,28 @@ fn tile_caption_strip_with(
             bottom: px(0),
             width: percent(100),
             min_width: px(0),
-            padding: UiRect::axes(px(7), px(6)),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Start,
-            row_gap: px(2),
+            padding: UiRect::axes(px(7), px(4)),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(6),
         }
+        // The pointer passes through to the tile, so hovering the name shows
+        // the tile's card like the artwork does.
+        Pickable::IGNORE
         template(move |ctx| {
             let surface = ctx.resource::<CarbonTheme>().surface_deep;
             Ok(BackgroundColor(if translucent { surface.with_alpha(0.72) } else { surface }))
         })
         Children [
             @{label}
+            Node { min_width: px(0), flex_shrink: 1.0 }
             TextFont { font_size: px(11) }
+            TextLayout { linebreak: LineBreak::NoWrap }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             --
             @{caption}
+            Node { flex_shrink: 0.0 }
             TextFont { font_size: px(10) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
         ]
@@ -792,6 +1034,7 @@ fn resource_heading(
             @carbon_icon(icon, 22.0, GlyphTone::Highlight(highlight))
             --
             Text(label)
+            CarbonText(label)
             Node { min_width: px(0) }
             TextFont { font_size: px(13) }
             template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().highlight(highlight))))
@@ -850,10 +1093,13 @@ pub fn resource_cell(
 /// Compact resource cell for trading, on one line: tinted icon, then the
 /// coloured name above `caption` (a price line), then `actions` such as a Buy
 /// button at the end.
+/// `reference` explains the resource when its icon or name is hovered; the
+/// actions do not open it, so hovering a trade button shows no card.
 pub fn resource_trade_cell(
     icon: CarbonIcon,
     label: &'static str,
     highlight: CarbonHighlight,
+    reference: Option<CarbonReference>,
     caption: impl Scene,
     actions: impl SceneList,
 ) -> impl Scene {
@@ -868,22 +1114,33 @@ pub fn resource_trade_cell(
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [
-            @carbon_icon(icon, 20.0, GlyphTone::Highlight(highlight))
-            --
             Node {
                 flex_grow: 1.0,
                 min_width: px(0),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(1),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(7),
             }
+            CarbonReferenceTrigger(reference)
             Children [
-                Text(label)
-                TextFont { font_size: px(12) }
-                template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().highlight(highlight))))
+                @carbon_icon(icon, 20.0, GlyphTone::Highlight(highlight))
                 --
-                @{caption}
-                TextFont { font_size: px(11) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                Node {
+                    flex_grow: 1.0,
+                    min_width: px(0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(1),
+                }
+                Children [
+                    Text(label)
+                    CarbonText(label)
+                    TextFont { font_size: px(12) }
+                    template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().highlight(highlight))))
+                    --
+                    @{caption}
+                    TextFont { font_size: px(11) }
+                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                ]
             ]
             --
             {actions}
@@ -962,6 +1219,7 @@ pub fn reference_term(
     });
     bsn! {
         Text(label)
+        CarbonText(label)
         TextFont { font_size: px(13) }
         template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().accent)))
         CarbonReferenceTrigger(entry)
@@ -1023,5 +1281,24 @@ fn watermark(icon: CarbonIcon, size: f32, selected: bool) -> impl Scene {
         Children [
             @carbon_icon(icon, size, GlyphTone::Watermark(selected))
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_grids_drop_columns_rather_than_shrink_cells_below_the_minimum() {
+        let gap = ITEM_GRID_GAP;
+        let cell = ITEM_GRID_MIN_CELL;
+        let width_for = |columns: f32| columns * cell + (columns - 1.0) * gap;
+
+        assert_eq!(fitting_columns(width_for(8.0) + 200.0, cell, gap, 8), 8);
+        assert_eq!(fitting_columns(width_for(8.0), cell, gap, 8), 8);
+        assert_eq!(fitting_columns(width_for(8.0) - 1.0, cell, gap, 8), 7);
+        assert_eq!(fitting_columns(width_for(5.0) + 10.0, cell, gap, 8), 5);
+        assert_eq!(fitting_columns(10.0, cell, gap, 8), 1);
+        assert_eq!(fitting_columns(f32::NAN, cell, gap, 8), 8);
     }
 }

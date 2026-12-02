@@ -31,6 +31,8 @@ Add these components to Blender Objects (or Empties where appropriate):
 | `delta_slayers::gameplay::billboard::Billboard` | Makes a flat object face the player camera horizontally. |
 | `delta_slayers::gameplay::billboard::SquashOnMove` | Adds subtle movement-driven squashing to an entity's visual scale. |
 | `delta_slayers::gameplay::occlusion::PlayerOccluder` | Makes an object's meshes translucent when the object blocks the camera's view of the player. |
+| `delta_slayers::gameplay::vision::Wall` | Default cube that blocks line of sight below `height`. Bodies behind it are hidden from the player. |
+| `delta_slayers::gameplay::vision::Brush` | Default cube (tall grass, bushes). Bodies inside are lowered to `height` and hidden from viewers outside it. |
 
 ### Pickups
 
@@ -104,10 +106,11 @@ Tiles are hexagonal cylinders with a fixed rendered radius of 6 m. The
 legacy `tile_size` field remains in the reflected component so existing
 Blender exports still load, but its authored value is ignored. Tile models use
 a 5 m source radius and are scaled to 6 m; tile centers use that same 6 m
-radius for regular hex spacing. The player and NPC ground height
-uses smoothstep-weighted interpolation over the triangular grid between tile
-centers. Adjacent tiles can be crossed only when their height difference does
-not exceed `max_jump_height`; steeper edges receive movement blockers. A
+radius for regular hex spacing. The player and NPC walk on the navmesh
+carried by each tile model and take their height from it. Adjacent tiles can
+be crossed only when their height difference does not exceed
+`max_jump_height`; steeper edges stay navmesh walls and also receive movement
+blockers. A
 flood fill from the spawn tile marks tiles outside the reachable region with
 the `UnreachableTile` gameplay component. The exploration minimap highlights
 those tiles for later use by gameplay systems.
@@ -155,7 +158,7 @@ hides the object at runtime; its geometry is only used for navigation.
 
 How the game uses it:
 
-- **Edges are walls.** The player and Godo cannot leave the navmesh and slide
+- **Edges are walls.** The player and NPCs cannot leave the navmesh and slide
   along its edges. Leave holes where houses, trees, fences, or other props
   stand; the gap's edges block movement around them. The player's footprint
   radius is 0.32 m and the game keeps that clearance from edges itself, so
@@ -166,7 +169,7 @@ How the game uses it:
   height. Steps of up to 1 m between connected faces are walkable.
 - **Click-to-move finds a route.** Clicking anywhere routes around obstacles
   over the mesh; clicks just off the mesh walk to the nearest floor point.
-  Clicks on a separate, unconnected piece are ignored. Godo routes to the
+  Clicks on a separate, unconnected piece are ignored. NPCs route to the
   player the same way.
 
 Modelling tips:
@@ -179,13 +182,16 @@ Modelling tips:
 - Faces steeper than about 60° are ignored, so walls accidentally left in the
   mesh do no harm.
 - Several objects may carry `NavMesh`; they are merged into one navmesh, and
-  pieces whose edges share vertices are connected. Child meshes of a tagged
-  object are included.
+  pieces whose edges share vertices are connected. Pieces at different heights
+  are also connected where an outer edge of one lines up with an outer edge of
+  the other (same end points in top view, within 5 cm) and the height
+  difference is at most 1 m (an exploration map's `max_jump_height`). Child
+  meshes of a tagged object are included.
 - Apply or keep scale and rotation as you like; the object's full world
   transform is used.
 - Spawn points and fast-travel exits slightly off the navmesh are pulled onto
   the nearest floor (within 4 m). Characters farther than 4 m from any
-  navmesh, such as on generated exploration maps, move freely.
+  navmesh move freely.
 
 A world without any `NavMesh` object has no collision at all.
 
@@ -209,9 +215,26 @@ above and behind the player, and its pitch is controlled independently.
 If several Player points exist, the one with the highest priority is selected;
 avoid tied priorities.
 
-`Enemy` and `Npc` remain reserved spawn-point kinds. Godo is currently spawned
-by gameplay setup at a fixed offset from the player's initial position; NPC
+`Enemy` and `Npc` remain reserved spawn-point kinds. The NPCs are currently
+spawned by gameplay setup at fixed offsets from the player's initial position; NPC
 spawn points are not yet consumed.
+
+### Walls and brushes (line of sight)
+
+Add `Wall` or `Brush` to a default Blender cube. As with `TriggerBox`, the
+cube's local -1 to 1 bounds and the object's location, Z rotation and
+unapplied scale define the footprint. `height` is measured up from the cube's
+lowest corner, so it can differ from the visible geometry: a 1.2 m `Wall`
+lets a 1.68 m character see over it. Only upright (Z-rotated) cubes are
+supported. The cube's mesh is rendered as authored; hide it in Blender or use
+a separate visual mesh if the volume should be invisible.
+
+- `Wall.height` (default 2.0): sight lines crossing the footprint below this
+  height are blocked.
+- `Brush.height` (default 1.0): a body standing in the footprint has its eye
+  and top lowered to this height if it was taller, and is hidden from any
+  viewer not standing in the same brush. Brushes do not block sight through
+  them.
 
 ### Player occluders
 

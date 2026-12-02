@@ -19,10 +19,20 @@
 //!   that side and its trigger-facing edge while navigating, so entries of
 //!   different lengths do not make it jump.
 //!
+//! - Content can wait for player progress. `ReferenceSpan::Censored` text is
+//!   drawn as redaction bars and `ReferenceSpan::Hidden` text is left out until
+//!   its key is in `CarbonReveal`; a paragraph left empty is not shown. An
+//!   entry with `requires` is unknown until then: links to it are plain text,
+//!   Related omits it, and a card showing it hides its title and text.
+//! - When the shown entry is listed in `CarbonGlossary`, the card ends with an
+//!   "Open in glossary" action. It triggers `GlossaryRequested` with the entry
+//!   and closes the card; the game decides how to show its glossary.
+//!
 //! Entries are `CarbonReference` values. Linked entries are `&'static`, so a
 //! game declares its glossary as `static` items that may link to each other
 //! in cycles. Spawn `reference_card` once; it serves every screen.
 
+use crate::strings::CarbonText;
 use bevy::{
     feathers::focus::FocusIndicator,
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -37,7 +47,9 @@ use bevy::{
 use crate::{
     CarbonButtonTone, CarbonHighlight, CarbonIcon, CarbonInline, CarbonRichText, CarbonTerm,
     CarbonTextTone, CarbonTheme,
+    markup::{CarbonReferenceIndex, Markup, MarkupContext},
     rich_text::rich_text_links,
+    strings::CarbonStrings,
     theme::CarbonButtonStyle,
     widgets::{CARBON_ICON_ATLAS_PATH, GlyphTone, carbon_icon},
 };
@@ -64,6 +76,32 @@ const SCROLL_LINE_PIXELS: f32 = 24.0;
 pub enum ReferenceSpan {
     Text(&'static str),
     Link(&'static str, &'static CarbonReference),
+    /// Spans drawn as redaction bars until the reveal key is known.
+    Censored(&'static str, &'static [ReferenceSpan]),
+    /// Spans left out until the reveal key is known.
+    Hidden(&'static str, &'static [ReferenceSpan]),
+}
+
+/// What the player has learned, as the game's own reveal keys. Gated
+/// reference content (`ReferenceSpan::Censored`, `Hidden`, and
+/// `CarbonReference::requires`) shows once its key is here, or always with
+/// `reveal_all`.
+#[derive(Resource, Debug, Default, Clone, PartialEq, Eq)]
+pub struct CarbonReveal {
+    pub known: std::collections::HashSet<&'static str>,
+    /// Shows all gated content regardless of progress.
+    pub reveal_all: bool,
+}
+
+impl CarbonReveal {
+    pub fn knows(&self, key: &str) -> bool {
+        self.reveal_all || self.known.contains(key)
+    }
+
+    /// Whether the player knows `entry` exists.
+    pub fn knows_entry(&self, entry: &CarbonReference) -> bool {
+        entry.requires.is_none_or(|key| self.knows(key))
+    }
 }
 
 /// The description of an entry.
@@ -73,13 +111,16 @@ pub enum ReferenceBody {
     Plain(&'static str),
     /// Paragraphs of text and links.
     Paragraphs(&'static [&'static [ReferenceSpan]]),
+    /// Title, category, body, and facts come from the strings database under
+    /// this key; see `CarbonReference::localized`.
+    Strings(&'static str),
 }
 
 /// One reference-card entry.
 #[derive(Clone, Copy)]
 pub struct CarbonReference {
     pub title: &'static str,
-    /// Line above the title, such as "Resource / Material" or "Screen guide". The UI font has no middle dot, so separate parts with a slash.
+    /// Line above the title, such as "Resource / Material" or "Screen guide".
     pub category: &'static str,
     pub icon: CarbonIcon,
     /// Colour of the icon and title.
@@ -91,6 +132,28 @@ pub struct CarbonReference {
     pub facts: &'static [(&'static str, &'static str)],
     /// Entries listed under "Related".
     pub related: &'static [&'static CarbonReference],
+    /// Reveal key the player must know before the entry is shown; see
+    /// `CarbonReveal`.
+    pub requires: Option<&'static str>,
+    /// Adds what static text cannot hold, such as an item's stats from game
+    /// data: called when the card is shown, after the entry's own text.
+    pub details: Option<ReferenceDetailsFn>,
+}
+
+/// Builds the parts of a card that come from game data.
+pub type ReferenceDetailsFn = fn(&ReferenceText<'_>) -> ReferenceDetails;
+
+/// Parts of a card from `CarbonReference::details`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReferenceDetails {
+    /// Replaces the category line, as with an item's rarity ("Epic item").
+    pub category: Option<String>,
+    /// Paragraphs after the entry's own, such as an item's effects.
+    pub paragraphs: Vec<CarbonRichText>,
+    /// Facts table heading, used when the entry has none of its own.
+    pub facts_title: Option<String>,
+    /// Facts rows after the entry's own.
+    pub facts: Vec<(String, String)>,
 }
 
 impl CarbonReference {
@@ -98,51 +161,272 @@ impl CarbonReference {
     pub const fn tip(title: &'static str, text: &'static str) -> Self {
         Self {
             title,
-            category: "Tip",
+            category: "carbon.category.tip",
             icon: CarbonIcon::Book,
             highlight: CarbonHighlight::Accent,
             body: ReferenceBody::Plain(text),
             facts_title: "",
             facts: &[],
             related: &[],
+            requires: None,
+            details: None,
         }
     }
 
     /// A window's help entry, shown by its "?" control.
     pub const fn guide(title: &'static str, text: &'static str) -> Self {
         Self {
-            category: "Screen guide",
+            category: "carbon.category.guide",
             icon: CarbonIcon::Quest,
             ..Self::tip(title, text)
         }
     }
 
-    fn paragraphs(&self) -> Vec<CarbonRichText> {
-        match self.body {
-            ReferenceBody::Plain(text) => vec![CarbonRichText(vec![CarbonInline::text(text)])],
-            ReferenceBody::Paragraphs(paragraphs) => paragraphs
-                .iter()
-                .map(|spans| CarbonRichText(spans.iter().map(span_inline).collect()))
-                .collect(),
+    /// An entry whose text lives in the strings database under `key`:
+    /// `<key>.title`, `<key>.category`, `<key>.body` (a list of markup
+    /// paragraphs), `<key>.facts_title`, and `<key>.facts` (a list of
+    /// `"Label | Value"` rows). Set `related` and `requires` with `..`.
+    pub const fn localized(
+        key: &'static str,
+        icon: CarbonIcon,
+        highlight: CarbonHighlight,
+    ) -> Self {
+        Self {
+            title: "",
+            category: "",
+            icon,
+            highlight,
+            body: ReferenceBody::Strings(key),
+            facts_title: "",
+            facts: &[],
+            related: &[],
+            requires: None,
+            details: None,
         }
     }
 
-    fn related_line(&self) -> CarbonRichText {
-        let mut line = Vec::new();
-        for (index, entry) in self.related.iter().enumerate() {
-            if index > 0 {
-                line.push(CarbonInline::text("   "));
-            }
-            line.push(link_inline(entry.title, entry));
+    /// The strings key of a localized entry.
+    pub const fn strings_key(&self) -> Option<&'static str> {
+        match self.body {
+            ReferenceBody::Strings(key) => Some(key),
+            _ => None,
         }
-        CarbonRichText(line)
+    }
+
+    /// The entry's text for display: from the strings database for a
+    /// localized entry, from its fields otherwise. Gated text follows
+    /// `text.reveal`, paragraphs left empty are dropped, and an entry the
+    /// player does not know yet has its title replaced and its text redacted.
+    pub fn resolve(&self, text: &ReferenceText) -> ResolvedReference {
+        let known = text.reveal.knows_entry(self);
+        let (title, category, mut paragraphs, facts_title, facts) = match self.body {
+            ReferenceBody::Strings(key) => {
+                let paragraphs = text
+                    .strings
+                    .list(&format!("{key}.body"))
+                    .iter()
+                    .map(|source| Markup::parse(source).render(&text.markup()))
+                    .collect();
+                let facts = text
+                    .strings
+                    .list(&format!("{key}.facts"))
+                    .iter()
+                    .map(|row| {
+                        // Cells are markup too, so a fact can name a bound key.
+                        let cell = |source: &str| {
+                            Markup::parse(source.trim())
+                                .render(&text.markup())
+                                .plain_text()
+                        };
+                        match row.split_once('|') {
+                            Some((label, value)) => (cell(label), cell(value)),
+                            None => (cell(row), String::new()),
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let facts_title = if facts.is_empty() {
+                    String::new()
+                } else {
+                    text.strings.text(&format!("{key}.facts_title"))
+                };
+                (
+                    text.strings.text(&format!("{key}.title")),
+                    text.strings.text(&format!("{key}.category")),
+                    paragraphs,
+                    facts_title,
+                    facts,
+                )
+            }
+            ReferenceBody::Plain(body) => (
+                text.strings.text(self.title),
+                text.strings.text(self.category),
+                vec![Markup::parse(&text.strings.text(body)).render(&text.markup())],
+                self.facts_title.to_owned(),
+                self.static_facts(),
+            ),
+            ReferenceBody::Paragraphs(body) => (
+                text.strings.text(self.title),
+                text.strings.text(self.category),
+                body.iter()
+                    .map(|spans| {
+                        let mut line = Vec::new();
+                        push_spans(&mut line, spans, text.reveal, false);
+                        CarbonRichText(line)
+                    })
+                    .collect(),
+                self.facts_title.to_owned(),
+                self.static_facts(),
+            ),
+        };
+        let (mut category, mut facts_title, mut facts) = (category, facts_title, facts);
+        if let Some(details) = self.details.map(|build| build(text)) {
+            if let Some(line) = details.category {
+                category = line;
+            }
+            paragraphs.extend(details.paragraphs);
+            if facts_title.is_empty()
+                && let Some(title) = details.facts_title
+            {
+                facts_title = title;
+            }
+            facts.extend(details.facts);
+        }
+        if !known {
+            for paragraph in &mut paragraphs {
+                *paragraph = redact_line(paragraph);
+            }
+        }
+        paragraphs.retain(|paragraph| !paragraph.0.is_empty());
+
+        let mut related = Vec::new();
+        if known {
+            for entry in self
+                .related
+                .iter()
+                .filter(|entry| text.reveal.knows_entry(entry))
+            {
+                if !related.is_empty() {
+                    related.push(CarbonInline::text("   "));
+                }
+                let label = entry.resolved_title(text);
+                related.push(link_inline(crate::markup::intern(&label), entry));
+            }
+        }
+
+        ResolvedReference {
+            title: if known {
+                title
+            } else {
+                text.strings.text(UNKNOWN_TITLE_KEY)
+            },
+            category,
+            paragraphs,
+            facts_title,
+            facts: if known { facts } else { Vec::new() },
+            related: CarbonRichText(related),
+            known,
+        }
+    }
+
+    /// The title alone, as `resolve` would show it to a player who knows it.
+    pub fn resolved_title(&self, text: &ReferenceText) -> String {
+        match self.body {
+            ReferenceBody::Strings(key) => text.strings.text(&format!("{key}.title")),
+            _ => text.strings.text(self.title),
+        }
+    }
+
+    fn static_facts(&self) -> Vec<(String, String)> {
+        self.facts
+            .iter()
+            .map(|(label, value)| ((*label).to_owned(), (*value).to_owned()))
+            .collect()
     }
 }
 
-/// Entries are identified by title and category; their content is static.
+/// What resolving an entry's text needs.
+#[derive(Clone, Copy)]
+pub struct ReferenceText<'a> {
+    pub strings: &'a CarbonStrings,
+    pub index: &'a CarbonReferenceIndex,
+    pub reveal: &'a CarbonReveal,
+}
+
+impl<'a> ReferenceText<'a> {
+    fn markup(&self) -> MarkupContext<'a> {
+        MarkupContext {
+            index: self.index,
+            reveal: self.reveal,
+            args: &[],
+            shared: self.strings.shared_arguments(),
+        }
+    }
+}
+
+/// An entry's text, ready to show.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResolvedReference {
+    pub title: String,
+    pub category: String,
+    pub paragraphs: Vec<CarbonRichText>,
+    pub facts_title: String,
+    pub facts: Vec<(String, String)>,
+    /// Related entries the player knows, as linked terms.
+    pub related: CarbonRichText,
+    /// Whether the player knows the entry; unknown entries are redacted.
+    pub known: bool,
+}
+
+/// Strings key of the title shown for an unknown entry.
+pub const UNKNOWN_TITLE_KEY: &str = "carbon.unknown_title";
+
+fn redact_line(line: &CarbonRichText) -> CarbonRichText {
+    CarbonRichText(
+        line.0
+            .iter()
+            .map(|inline| CarbonInline::Redacted(CarbonRichText(vec![inline.clone()]).plain_text()))
+            .collect(),
+    )
+}
+
+fn push_spans(
+    line: &mut Vec<CarbonInline>,
+    spans: &[ReferenceSpan],
+    reveal: &CarbonReveal,
+    redacted: bool,
+) {
+    for span in spans {
+        match *span {
+            ReferenceSpan::Text(text) | ReferenceSpan::Link(text, _) if redacted => {
+                line.push(CarbonInline::Redacted(text.to_owned()));
+            }
+            ReferenceSpan::Text(text) => line.push(CarbonInline::text(text)),
+            ReferenceSpan::Link(label, entry) if reveal.knows_entry(entry) => {
+                line.push(link_inline(label, entry));
+            }
+            // A link to an entry the player does not know is ordinary text.
+            ReferenceSpan::Link(label, _) => line.push(CarbonInline::text(label)),
+            ReferenceSpan::Censored(key, inner) => {
+                push_spans(line, inner, reveal, redacted || !reveal.knows(key));
+            }
+            ReferenceSpan::Hidden(key, inner) => {
+                if reveal.knows(key) {
+                    push_spans(line, inner, reveal, redacted);
+                }
+            }
+        }
+    }
+}
+
+/// Localized entries are identified by their strings key, others by title
+/// and category.
 impl PartialEq for CarbonReference {
     fn eq(&self, other: &Self) -> bool {
-        self.title == other.title && self.category == other.category
+        match (self.strings_key(), other.strings_key()) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => self.title == other.title && self.category == other.category,
+            _ => false,
+        }
     }
 }
 
@@ -154,14 +438,8 @@ impl std::fmt::Debug for CarbonReference {
         f.debug_struct("CarbonReference")
             .field("title", &self.title)
             .field("category", &self.category)
+            .field("strings_key", &self.strings_key())
             .finish_non_exhaustive()
-    }
-}
-
-fn span_inline(span: &ReferenceSpan) -> CarbonInline {
-    match *span {
-        ReferenceSpan::Text(text) => CarbonInline::text(text),
-        ReferenceSpan::Link(label, entry) => link_inline(label, entry),
     }
 }
 
@@ -172,6 +450,27 @@ fn link_inline(label: &'static str, entry: &'static CarbonReference) -> CarbonIn
         highlight: entry.highlight,
         reference: Some(entry),
     })
+}
+
+/// The entries a game lists in its glossary. While the card shows one of
+/// them it offers "Open in glossary". Empty (the default) hides that action,
+/// for example on screens where the game has no glossary.
+#[derive(Resource, Debug, Default)]
+pub struct CarbonGlossary {
+    pub entries: Vec<CarbonReference>,
+}
+
+impl CarbonGlossary {
+    pub fn contains(&self, entry: &CarbonReference) -> bool {
+        self.entries.contains(entry)
+    }
+}
+
+/// Triggered when the player asks to see `entry` in the game's glossary from
+/// the reference card. The card closes itself; the game opens its glossary.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct GlossaryRequested {
+    pub entry: CarbonReference,
 }
 
 /// Opens the reference card for this entry when the node (or a descendant)
@@ -214,6 +513,11 @@ impl CarbonReferenceCard {
         self.current.is_some()
     }
 
+    /// The entry the card shows, if it is open.
+    pub fn current(&self) -> Option<CarbonReference> {
+        self.current
+    }
+
     fn open(&mut self, trigger: Entity, entry: CarbonReference, pinned: bool) {
         *self = Self {
             trigger: Some(trigger),
@@ -224,7 +528,7 @@ impl CarbonReferenceCard {
         };
     }
 
-    fn close(&mut self) {
+    pub fn close(&mut self) {
         *self = Self {
             hovered_trigger: self.hovered_trigger,
             ..default()
@@ -287,6 +591,8 @@ pub(crate) enum ReferencePart {
     FactValue(usize),
     Related,
     RelatedLine,
+    /// Footer with "Open in glossary", shown for entries in `CarbonGlossary`.
+    Glossary,
 }
 
 /// The shared reference card. Spawn it once at startup; it is hidden until a
@@ -422,7 +728,8 @@ pub fn reference_card() -> impl Scene {
                 ReferencePart::Related
                 template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
                 Children [
-                    Text("Related")
+                    Text("")
+                    CarbonText("carbon.related")
                     TextFont { font_size: px(13) }
                     template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                     --
@@ -430,6 +737,58 @@ pub fn reference_card() -> impl Scene {
                     ReferencePart::RelatedLine
                 ]
             ]
+            --
+            // Footer: jump to the entry in the game's glossary.
+            Node {
+                display: Display::None,
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::FlexEnd,
+                padding: UiRect::axes(px(12), px(8)),
+                border: UiRect::top(px(1)),
+            }
+            ReferencePart::Glossary
+            template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
+            Children [
+                @card_text_button("carbon.open_in_glossary")
+                on(open_in_glossary)
+            ]
+        ]
+    }
+}
+
+/// Closes the card and asks the game to show its entry in the glossary.
+fn open_in_glossary(
+    _activate: On<Activate>,
+    mut commands: Commands,
+    mut card: ResMut<CarbonReferenceCard>,
+) {
+    if let Some(entry) = card.current {
+        card.close();
+        commands.trigger(GlossaryRequested { entry });
+    }
+}
+
+/// Text button in the card footer. Like the header buttons it is not in the
+/// tab order: the card is not a window, and the game offers a key instead.
+fn card_text_button(label: &'static str) -> impl Scene {
+    bsn! {
+        Button
+        Hovered(false)
+        EntityCursor::System(SystemCursorIcon::Pointer)
+        CarbonButtonStyle { tone: CarbonButtonTone::Ghost, selected: false }
+        Node {
+            min_height: px(29),
+            padding: UiRect::axes(px(10), px(4)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+        }
+        Children [
+            Text(label)
+            CarbonText(label)
+            Pickable::IGNORE
+            TextFont { font_size: px(13) }
+            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().accent)))
         ]
     }
 }
@@ -523,6 +882,7 @@ pub fn section_header_with_tip(title: &'static str, entry: CarbonReference) -> i
         }
         Children [
             Text(title)
+            CarbonText(title)
             TextFont { font_size: px(15) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             --
@@ -706,26 +1066,38 @@ type PartData = (
 /// Fills the card's parts from the current entry whenever it changes.
 pub(crate) fn project_reference_card(
     card: Res<CarbonReferenceCard>,
+    glossary: Res<CarbonGlossary>,
+    reveal: Res<CarbonReveal>,
+    strings: Res<CarbonStrings>,
+    index: Res<CarbonReferenceIndex>,
     theme: Res<CarbonTheme>,
     mut parts: Query<PartData>,
     mut content: Query<&mut ScrollPosition, With<ReferenceCardContent>>,
 ) {
-    if !card.is_changed() {
+    if !card.is_changed() && !glossary.is_changed() && !reveal.is_changed() && !strings.is_changed()
+    {
         return;
     }
     let Some(entry) = card.current else {
         return;
     };
-    let paragraphs = entry.paragraphs();
+    let resolved = entry.resolve(&ReferenceText {
+        strings: &strings,
+        index: &index,
+        reveal: &reveal,
+    });
+    let known = resolved.known;
+    let paragraphs = &resolved.paragraphs;
     let highlight = theme.highlight(entry.highlight);
 
     for (part, node, text, color, image, rich) in &mut parts {
         let shown = match *part {
             ReferencePart::Back => Some(!card.history.is_empty()),
             ReferencePart::Paragraph(index) => Some(index < paragraphs.len()),
-            ReferencePart::Facts => Some(!entry.facts.is_empty()),
-            ReferencePart::FactRow(index) => Some(index < entry.facts.len()),
-            ReferencePart::Related => Some(!entry.related.is_empty()),
+            ReferencePart::Facts => Some(!resolved.facts.is_empty()),
+            ReferencePart::FactRow(index) => Some(index < resolved.facts.len()),
+            ReferencePart::Related => Some(!resolved.related.0.is_empty()),
+            ReferencePart::Glossary => Some(known && glossary.contains(&entry)),
             _ => None,
         };
         if let (Some(shown), Some(mut node)) = (shown, node) {
@@ -736,17 +1108,17 @@ pub(crate) fn project_reference_card(
         }
 
         let value = match *part {
-            ReferencePart::Category => Some(entry.category),
-            ReferencePart::Title => Some(entry.title),
-            ReferencePart::FactsTitle => Some(entry.facts_title),
-            ReferencePart::FactLabel(index) => entry.facts.get(index).map(|fact| fact.0),
-            ReferencePart::FactValue(index) => entry.facts.get(index).map(|fact| fact.1),
+            ReferencePart::Category => Some(resolved.category.as_str()),
+            ReferencePart::Title => Some(resolved.title.as_str()),
+            ReferencePart::FactsTitle => Some(resolved.facts_title.as_str()),
+            ReferencePart::FactLabel(index) => resolved.facts.get(index).map(|f| f.0.as_str()),
+            ReferencePart::FactValue(index) => resolved.facts.get(index).map(|f| f.1.as_str()),
             _ => None,
         };
-        if let (Some(value), Some(mut text)) = (value, text) {
-            if text.0 != value {
-                text.0 = value.to_owned();
-            }
+        if let (Some(value), Some(mut text)) = (value, text)
+            && text.0 != value
+        {
+            text.0 = value.to_owned();
         }
 
         if *part == ReferencePart::Title
@@ -763,7 +1135,7 @@ pub(crate) fn project_reference_card(
 
         let line = match *part {
             ReferencePart::Paragraph(index) => paragraphs.get(index).cloned(),
-            ReferencePart::RelatedLine => Some(entry.related_line()),
+            ReferencePart::RelatedLine => Some(resolved.related.clone()),
             _ => None,
         };
         if let (Some(line), Some(mut rich)) = (line, rich) {
@@ -850,6 +1222,60 @@ mod tests {
     use bevy::ecs::system::System;
 
     use super::*;
+    use crate::strings::StringTable;
+
+    fn resolve(entry: &CarbonReference, reveal: &CarbonReveal) -> ResolvedReference {
+        entry.resolve(&ReferenceText {
+            strings: &CarbonStrings::default(),
+            index: &CarbonReferenceIndex::default(),
+            reveal,
+        })
+    }
+
+    static LOCALIZED: CarbonReference = CarbonReference {
+        related: &[&FIRST],
+        ..CarbonReference::localized("glossary.ore", CarbonIcon::Stone, CarbonHighlight::Stone)
+    };
+
+    #[test]
+    fn localized_entries_read_their_text_from_the_strings_database() {
+        let table = StringTable::from_json(
+            "en",
+            r#"{"glossary": {"ore": {
+                "title": "Ore",
+                "category": "Resource",
+                "body": ["Dug from [the first](first).", "{hide dug: Smelt it.}"],
+                "facts_title": "Record",
+                "facts": ["Weight | 2 units"]
+            }}}"#,
+        )
+        .unwrap();
+        let strings = CarbonStrings::new(table);
+        let index = CarbonReferenceIndex {
+            entries: [("first", &FIRST)].into(),
+        };
+        let reveal = CarbonReveal::default();
+        let resolved = LOCALIZED.resolve(&ReferenceText {
+            strings: &strings,
+            index: &index,
+            reveal: &reveal,
+        });
+
+        assert_eq!(resolved.title, "Ore");
+        assert_eq!(resolved.category, "Resource");
+        assert_eq!(
+            resolved.paragraphs.len(),
+            1,
+            "the hidden paragraph is dropped"
+        );
+        assert_eq!(resolved.paragraphs[0].plain_text(), "Dug from the first.");
+        assert_eq!(
+            resolved.facts,
+            [("Weight".to_owned(), "2 units".to_owned())]
+        );
+        assert_eq!(resolved.related.plain_text(), "First");
+        assert_ne!(LOCALIZED, FIRST);
+    }
 
     static FIRST: CarbonReference = CarbonReference {
         related: &[&SECOND],
@@ -895,14 +1321,79 @@ mod tests {
 
     #[test]
     fn links_become_highlighted_terms_that_point_at_their_entry() {
-        let paragraphs = SECOND.paragraphs();
+        let paragraphs = resolve(&SECOND, &CarbonReveal::default()).paragraphs;
 
         assert_eq!(paragraphs[0].plain_text(), "Back to the first.");
         let CarbonInline::Term(term) = paragraphs[0].0[1] else {
             panic!("the link should be a term");
         };
         assert_eq!(term.reference, Some(&FIRST));
-        assert_eq!(FIRST.related_line().plain_text(), "Second");
+        assert_eq!(
+            resolve(&FIRST, &CarbonReveal::default())
+                .related
+                .plain_text(),
+            "Second"
+        );
+    }
+
+    static SECRET: CarbonReference = CarbonReference {
+        requires: Some("met-secret"),
+        ..CarbonReference::tip("Secret", "Hush.")
+    };
+    static GATED: CarbonReference = CarbonReference {
+        body: ReferenceBody::Paragraphs(&[
+            &[
+                ReferenceSpan::Text("Ask "),
+                ReferenceSpan::Link("the secret", &SECRET),
+                ReferenceSpan::Censored("found-key", &[ReferenceSpan::Text(" about the key")]),
+                ReferenceSpan::Text("."),
+            ],
+            &[ReferenceSpan::Hidden(
+                "found-key",
+                &[ReferenceSpan::Text("The key opens the gate.")],
+            )],
+        ]),
+        related: &[&SECRET, &FIRST],
+        ..CarbonReference::tip("Gated", "")
+    };
+
+    #[test]
+    fn gated_spans_follow_what_the_player_knows() {
+        let mut reveal = CarbonReveal::default();
+        let lines = resolve(&GATED, &reveal).paragraphs;
+        assert_eq!(lines.len(), 1, "the hidden paragraph is dropped");
+        assert_eq!(
+            lines[0].0[1],
+            CarbonInline::text("the secret"),
+            "a link to an unknown entry is plain text"
+        );
+        assert_eq!(
+            lines[0].0[2],
+            CarbonInline::Redacted(" about the key".into())
+        );
+        assert_eq!(resolve(&GATED, &reveal).related.plain_text(), "First");
+        assert_eq!(resolve(&SECRET, &reveal).title, "Unknown");
+        assert!(matches!(
+            resolve(&SECRET, &reveal).paragraphs[0].0[0],
+            CarbonInline::Redacted(_)
+        ));
+
+        reveal.known.insert("found-key");
+        reveal.known.insert("met-secret");
+        let lines = resolve(&GATED, &reveal).paragraphs;
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].plain_text(), "Ask the secret about the key.");
+        assert_eq!(resolve(&SECRET, &reveal).title, "Secret");
+    }
+
+    #[test]
+    fn reveal_all_shows_everything() {
+        let reveal = CarbonReveal {
+            reveal_all: true,
+            ..default()
+        };
+        assert_eq!(resolve(&GATED, &reveal).paragraphs.len(), 2);
+        assert!(reveal.knows_entry(&SECRET));
     }
 
     fn assert_parameters_are_valid<M>(system: impl IntoSystem<(), (), M>) {

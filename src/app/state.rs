@@ -4,6 +4,8 @@ use bevy::state::state::States;
 pub enum AppState {
     #[default]
     MainMenu,
+    /// Character choice before a new game.
+    CharacterCreation,
     Load,
     Settings,
     /// Keybinds menu reached from the main menu's Settings.

@@ -8,11 +8,13 @@
 //! their root markers, lifetime components, and initial `Visibility` to the
 //! returned scene.
 
+use crate::strings::CarbonText;
 use bevy::{
+    feathers::controls::{FeathersScrollbar, ScrollbarGutter},
     input_focus::tab_navigation::{TabGroup, TabIndex},
     prelude::*,
     ui::RelativeCursorPosition,
-    ui_widgets::Activate,
+    ui_widgets::{Activate, ControlOrientation, ScrollArea},
 };
 
 use crate::{
@@ -76,8 +78,10 @@ pub struct WindowCloseRequested {
     pub entity: Entity,
 }
 
-/// Full-screen dimmed backdrop that centres its content and exposes a cursor
-/// hit region so gameplay can ignore pointer input over it.
+/// Full-screen backdrop that centres its content and exposes a cursor hit
+/// region so gameplay can ignore pointer input over it. On a `window`, only
+/// the topmost open window's backdrop is dimmed (`dim_behind_topmost_window`),
+/// so stacked windows do not darken the screen further.
 pub fn overlay_backdrop(z_index: i32) -> impl Scene {
     bsn! {
         Node {
@@ -98,7 +102,41 @@ pub fn overlay_backdrop(z_index: i32) -> impl Scene {
     }
 }
 
+/// Dims the screen once, behind the topmost open window: that window's
+/// backdrop gets the overlay colour and every other window's backdrop is
+/// clear, still blocking the pointer. The topmost window is the visible one
+/// with the highest `GlobalZIndex`, as for keyboard focus.
+pub(crate) fn dim_behind_topmost_window(
+    theme: Res<CarbonTheme>,
+    mut windows: Query<
+        (
+            Entity,
+            &InheritedVisibility,
+            Option<&GlobalZIndex>,
+            &mut BackgroundColor,
+        ),
+        With<CarbonWindow>,
+    >,
+) {
+    let topmost = windows
+        .iter()
+        .filter(|(_, visibility, _, _)| visibility.get())
+        .max_by_key(|(_, _, z, _)| z.map_or(0, |z| z.0))
+        .map(|(entity, _, _, _)| entity);
+    for (entity, _, _, mut background) in &mut windows {
+        let color = if Some(entity) == topmost {
+            theme.overlay
+        } else {
+            Color::NONE
+        };
+        if background.0 != color {
+            background.0 = color;
+        }
+    }
+}
+
 /// The Carbon window. Its title bar holds the title and, at the top right, the
+
 /// "?" help and Close button; dragging the title bar moves the
 /// window. `contents` are stacked in a scrolling column below it.
 pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl Scene {
@@ -142,6 +180,8 @@ pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl 
                     align_items: AlignItems::Stretch,
                     row_gap: px(12),
                 }
+                // Mouse wheel and trackpad scrolling.
+                ScrollArea
                 Children [
                     {contents}
                 ]
@@ -171,6 +211,7 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
         CarbonDragHandle
         Children [
             Text(title)
+            CarbonText(title)
             // Titles are one line. A wrapping title is measured as one word per
             // line and reserves that height even when it fits.
             TextLayout { linebreak: LineBreak::NoWrap }
@@ -191,7 +232,7 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
 
 fn close_button() -> impl Scene {
     bsn! {
-        @action_button("Close", CarbonButtonTone::Secondary)
+        @action_button("carbon.close", CarbonButtonTone::Secondary)
         // After the window's content in tab order, so focus starts there.
         TabIndex(1)
         on(|activate: On<Activate>,
@@ -264,12 +305,25 @@ pub fn window_summary(contents: impl SceneList) -> impl Scene {
 /// Scrollable window body with a narrow sidebar and a flexible main column.
 /// The columns wrap into a single stack on narrow windows.
 pub fn window_columns(sidebar: impl SceneList, main: impl SceneList) -> impl Scene {
+    window_columns_with(SIDEBAR_WIDTH, sidebar, main)
+}
+
+/// Default width of the `window_columns` sidebar.
+const SIDEBAR_WIDTH: f32 = 260.0;
+
+/// `window_columns` with a sidebar `sidebar_width` wide, for content that
+/// needs more room, such as the inventory's paper doll.
+pub fn window_columns_with(
+    sidebar_width: f32,
+    sidebar: impl SceneList,
+    main: impl SceneList,
+) -> impl Scene {
     bsn! {
         @window_body()
         Children [
             Node {
-                width: px(260),
-                flex_basis: px(240),
+                width: px(sidebar_width),
+                flex_basis: px(sidebar_width - 20.0),
                 min_width: px(190),
                 flex_shrink: 1.0,
                 flex_direction: FlexDirection::Column,
@@ -286,6 +340,89 @@ pub fn window_columns(sidebar: impl SceneList, main: impl SceneList) -> impl Sce
         ]
     }
 }
+
+/// Window body with a fixed sidebar beside a main column that scrolls on its
+/// own, with a slim scrollbar along its right edge while its contents do not
+/// fit. Use it when the main column can grow without bound (the inventory's
+/// bag) and the sidebar should stay in place. The columns fill the window's
+/// height and do not wrap; the sidebar scrolls too if it ever overflows.
+pub fn window_columns_scrolling(
+    sidebar_width: f32,
+    sidebar: impl SceneList,
+    main: impl SceneList,
+) -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            flex_grow: 1.0,
+            min_width: px(0),
+            min_height: px(0),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Stretch,
+            column_gap: px(14),
+        }
+        Children [
+            Node {
+                width: px(sidebar_width),
+                flex_shrink: 0.0,
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+            }
+            ScrollArea
+            Children [
+                {sidebar}
+            ]
+            --
+            // The main column: a frame holding the scrolled contents and the
+            // scrollbar beside them.
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(240),
+                min_height: px(0),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect {
+                    right: px(SCROLLBAR_GUTTER)
+                },
+            }
+            // Room for the scrollbar, reclaimed while the contents fit.
+            ScrollbarGutter(px(SCROLLBAR_GUTTER))
+            Children [
+                #scrolled
+                Node {
+                    width: percent(100),
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_height: px(0),
+                    overflow: Overflow::scroll_y(),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(12),
+                }
+                ScrollArea
+                Children [
+                    {main}
+                ]
+                --
+                @FeathersScrollbar {
+                    @target: #scrolled,
+                    @orientation: {ControlOrientation::Vertical}
+                }
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(2),
+                    top: px(0),
+                    bottom: px(0),
+                    width: px(6),
+                }
+            ]
+        ]
+    }
+}
+
+/// Width kept for `window_columns_scrolling`'s scrollbar.
+const SCROLLBAR_GUTTER: f32 = 12.0;
 
 /// Scrollable window body with two equal columns side by side, such as two
 /// related grids. They wrap into a single stack on narrow windows.
@@ -326,13 +463,14 @@ fn window_body() -> impl Scene {
             flex_grow: 1.0,
             min_width: px(0),
             min_height: px(0),
-            overflow: Overflow::scroll(),
+            overflow: Overflow::scroll_y(),
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::Wrap,
             align_items: AlignItems::Start,
             column_gap: px(14),
             row_gap: px(14),
         }
+        ScrollArea
     }
 }
 

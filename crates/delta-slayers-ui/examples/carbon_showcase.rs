@@ -96,6 +96,8 @@ static GOLD: CarbonReference = CarbonReference {
     facts_title: "Resource record",
     facts: &[("Weight", "100 coins per unit"), ("Used for", "Trading")],
     related: &[&WOOD, &STONE],
+    requires: None,
+    details: None,
 };
 
 static WOOD: CarbonReference = CarbonReference {
@@ -111,6 +113,8 @@ static WOOD: CarbonReference = CarbonReference {
     facts_title: "Resource record",
     facts: &[("Weight", "1 unit each")],
     related: &[&STONE, &GOLD],
+    requires: None,
+    details: None,
 };
 
 static STONE: CarbonReference = CarbonReference {
@@ -126,6 +130,8 @@ static STONE: CarbonReference = CarbonReference {
     facts_title: "Resource record",
     facts: &[("Weight", "1.5 units each")],
     related: &[&WOOD, &GOLD],
+    requires: None,
+    details: None,
 };
 
 static BRINE_WIGHT: CarbonReference = CarbonReference {
@@ -154,6 +160,8 @@ static BRINE_WIGHT: CarbonReference = CarbonReference {
         ("Threat", "Unknown"),
     ],
     related: &[&WIGHT, &BRINE, &WATERCOURSE],
+    requires: None,
+    details: None,
 };
 
 static WIGHT: CarbonReference = CarbonReference {
@@ -177,6 +185,8 @@ static WIGHT: CarbonReference = CarbonReference {
         ("Weakness", "Not established"),
     ],
     related: &[&BRINE, &BRINE_WIGHT],
+    requires: None,
+    details: None,
 };
 
 static BRINE: CarbonReference = CarbonReference {
@@ -195,6 +205,8 @@ static BRINE: CarbonReference = CarbonReference {
         ("Mill sample", "Not collected"),
     ],
     related: &[&WATERCOURSE, &BRINE_WIGHT],
+    requires: None,
+    details: None,
 };
 
 static WATERCOURSE: CarbonReference = CarbonReference {
@@ -213,6 +225,8 @@ static WATERCOURSE: CarbonReference = CarbonReference {
         ("Current flow", "Unsurveyed"),
     ],
     related: &[&BRINE, &BRINE_WIGHT],
+    requires: None,
+    details: None,
 };
 
 fn term(label: &'static str, entry: &'static CarbonReference) -> CarbonInline {
@@ -399,7 +413,7 @@ fn inventory_page() -> impl Scene {
                         "paper_doll draws a portrait and places square, translucent paper_doll_slots over the body parts they equip."
                     ))
                     --
-                    @paper_doll("character/portrait.png", PORTRAIT_SIZE, slots)
+                    @paper_doll("character/drkorba.png", PORTRAIT_SIZE, Rect::from_corners(Vec2::ZERO, PORTRAIT_SIZE), slots)
                 ]
             ]
             --
@@ -525,9 +539,9 @@ fn trade_page() -> impl Scene {
         trade_resource(&STONE, 2, "Sell", CarbonButtonTone::Secondary),
     ];
     let items = vec![
-        trade_item("items/salad.jpg", "Salad", 15),
-        trade_item("items/maurice.webp", "Maurice", 35),
-        trade_item("items/theo.jpg", "Theo", 40),
+        trade_item("items/lahvicka.png", "Flask", 15),
+        trade_item("items/bolaso.png", "Bolas", 35),
+        trade_item("items/sekacek.png", "Cleaver", 40),
     ];
     bsn! {
         @page(ShowcasePage::Trade)
@@ -593,6 +607,7 @@ fn trade_resource(
             entry.icon,
             entry.title,
             entry.highlight,
+            trigger,
             rich_text(6, 11.0, CarbonTextTone::Muted, caption),
             bsn_list! {
                 @action_button(action, tone)
@@ -604,7 +619,6 @@ fn trade_resource(
                 })
             }
         )
-        CarbonReferenceTrigger(trigger)
     })
 }
 
@@ -742,7 +756,7 @@ struct DemoToast(usize);
 struct DemoToastText(usize);
 
 const TOASTS: [(CarbonStatus, &str); 4] = [
-    (CarbonStatus::Positive, "Bought 1 Salad."),
+    (CarbonStatus::Positive, "Bought 1 Flask."),
     (CarbonStatus::Warning, "Too heavy to pick up Stone."),
     (CarbonStatus::Danger, "Over capacity: you cannot move."),
     (CarbonStatus::Neutral, "Nothing to gather yet."),

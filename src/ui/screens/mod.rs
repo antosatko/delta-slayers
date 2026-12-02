@@ -1,4 +1,8 @@
+pub(super) mod bundle;
+pub(super) mod character_creation;
+pub(super) mod fast_travel;
 pub(super) mod gameplay;
+pub(super) mod glossary;
 pub(super) mod keybinds;
 pub(super) mod loading;
 pub(super) mod menu;

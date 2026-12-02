@@ -6,8 +6,9 @@ use crate::{
     gameplay::{
         environment::EnvironmentAssets,
         inventory::InventoryModel,
+        notifications::{GameNotice, WeightBlock},
         npc::Npc,
-        player::{self, PLAYER_VISUAL_HEIGHT, Player},
+        player::{self, Player},
     },
 };
 
@@ -27,12 +28,9 @@ pub(in crate::gameplay) fn detect_portal(
     portals: Query<(&GlobalTransform, &ExplorationPortal)>,
     return_portals: Query<&GlobalTransform, With<ExplorationReturnPortal>>,
     mut nearby: ResMut<NearbyExplorationPortal>,
-    inventory: Res<InventoryModel>,
 ) {
-    if !inventory.can_use_portal() {
-        nearby.0 = None;
-        return;
-    }
+    // Portals are found even when over capacity, so using one can say why
+    // it does not work (`process_travel_request`).
     let Ok(player) = player.single() else {
         nearby.0 = None;
         return;
@@ -67,16 +65,18 @@ pub(in crate::gameplay) fn process_travel_request(
     mut session: ResMut<ExplorationSession>,
     mut movement_target: ResMut<player::MovementTarget>,
     mut player: Query<(&mut Transform, &mut Player), Without<Npc>>,
-    mut npcs: Query<&mut Transform, (With<Npc>, Without<Player>)>,
+    mut npcs: Query<(&mut Transform, &Npc), Without<Player>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     inventory: Res<InventoryModel>,
+    mut notices: MessageWriter<GameNotice>,
 ) {
     let Some(action) = request.0 else {
         return;
     };
     if !inventory.can_use_portal() {
         request.0 = None;
+        notices.write(GameNotice::TooHeavy(WeightBlock::Portal));
         return;
     }
     if matches!(action, PortalAction::Enter(_)) && !environment.is_ready() {
@@ -137,9 +137,8 @@ pub(in crate::gameplay) fn process_travel_request(
             player_transform.translation =
                 origin + Vec3::new(spawn_local.x, spawn_height, spawn_local.y);
 
-            for mut npc in &mut npcs {
-                npc.translation =
-                    player_transform.translation + Vec3::new(3.0, PLAYER_VISUAL_HEIGHT, 3.0);
+            for (mut npc, &Npc(kind)) in &mut npcs {
+                npc.translation = kind.origin_beside(player_transform.translation);
             }
 
             active.0 = Some(ActiveMapData {
@@ -165,9 +164,8 @@ pub(in crate::gameplay) fn process_travel_request(
             *player_transform = anchor.transform;
             player_state.yaw = anchor.yaw;
             player_state.pitch = anchor.pitch;
-            for mut npc in &mut npcs {
-                npc.translation =
-                    player_transform.translation + Vec3::new(3.0, PLAYER_VISUAL_HEIGHT, 3.0);
+            for (mut npc, &Npc(kind)) in &mut npcs {
+                npc.translation = kind.origin_beside(player_transform.translation);
             }
             movement_target.clear();
             info!("Returned to the town");

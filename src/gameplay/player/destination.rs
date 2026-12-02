@@ -1,4 +1,4 @@
-use bevy::{gizmos::config::GizmoConfigGroup, prelude::*};
+use bevy::{camera::visibility::RenderLayers, gizmos::config::GizmoConfigGroup, prelude::*};
 
 use super::{MovementTarget, Player};
 
@@ -7,6 +7,21 @@ use super::{MovementTarget, Player};
 pub struct TrajectoryGizmoConfigGroup;
 
 impl GizmoConfigGroup for TrajectoryGizmoConfigGroup {}
+
+/// Render layer shared only by the trajectory gizmos and the gameplay camera.
+/// Gizmos draw on every camera whose layers overlap theirs, so keeping them off
+/// the default layer stops the UI's 2D camera from drawing the 3D route as a
+/// flat line across the middle of the screen.
+pub(crate) const TRAJECTORY_RENDER_LAYER: usize = 1;
+
+pub(crate) fn trajectory_render_layers() -> RenderLayers {
+    RenderLayers::layer(TRAJECTORY_RENDER_LAYER)
+}
+
+/// Layers for the gameplay camera: the default scene layer plus trajectory gizmos.
+pub(crate) fn gameplay_camera_render_layers() -> RenderLayers {
+    RenderLayers::from_layers(&[0, TRAJECTORY_RENDER_LAYER])
+}
 
 const TRAJECTORY_HEIGHT: f32 = 0.12;
 

@@ -28,6 +28,8 @@ pub struct CarbonTheme {
     pub overlay: Color,
     /// Highlight colours for game terms in running text; see `CarbonHighlight`.
     pub gold: Color,
+    /// Epic item rarity; the other rarities reuse ink, positive, and accent.
+    pub epic: Color,
     pub wood: Color,
     pub stone: Color,
 }
@@ -55,6 +57,7 @@ impl Default for CarbonTheme {
             danger_background: Color::srgba(1.000, 0.490, 0.533, 0.10),
             overlay: Color::srgba(0.035, 0.045, 0.065, 0.72),
             gold: Color::srgb(0.949, 0.757, 0.306),  // #f2c14e
+            epic: Color::srgb(0.773, 0.553, 1.000),  // #c58dff
             wood: Color::srgb(0.831, 0.584, 0.353),  // #d4955a
             stone: Color::srgb(0.612, 0.765, 0.788), // #9cc3c9
         }
@@ -69,6 +72,10 @@ impl CarbonTheme {
             CarbonHighlight::Wood => self.wood,
             CarbonHighlight::Stone => self.stone,
             CarbonHighlight::Quiet => self.quiet,
+            CarbonHighlight::Common => self.ink,
+            CarbonHighlight::Uncommon => self.positive,
+            CarbonHighlight::Rare => self.accent,
+            CarbonHighlight::Epic => self.epic,
         }
     }
 
@@ -146,6 +153,11 @@ pub enum CarbonHighlight {
     Stone,
     /// Subdued, for entries that are not available yet.
     Quiet,
+    /// Item rarities, from most to least common.
+    Common,
+    Uncommon,
+    Rare,
+    Epic,
 }
 
 /// Base colour of ordinary running text.
@@ -188,13 +200,44 @@ pub struct CarbonSelection {
 
 pub struct CarbonPlugin;
 
+/// Carbon's UI font: Fira Sans Regular (SIL Open Font License, see
+/// `assets/fonts/FiraSans-License.txt`). It covers Latin with its extensions,
+/// Greek, and Cyrillic, and matches the font Feathers controls use.
+pub const CARBON_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/FiraSans-Regular.ttf");
+
+/// Replaces Bevy's default font, an ASCII-only subset, with
+/// [`CARBON_FONT_DATA`]. Every `TextFont` that does not name a font uses the
+/// default handle, so this covers all text without touching each widget.
+/// Needs `TextPlugin`, so add `CarbonPlugin` after `DefaultPlugins`.
+fn install_default_font(app: &mut App) {
+    let Some(mut fonts) = app.world_mut().get_resource_mut::<Assets<Font>>() else {
+        warn!("Carbon: no Assets<Font>; keeping Bevy's default font");
+        return;
+    };
+    if let Err(error) = fonts.insert(
+        AssetId::default(),
+        Font::from_bytes(CARBON_FONT_DATA.to_vec()),
+    ) {
+        warn!("Carbon: could not replace the default font: {error}");
+    }
+}
+
 impl Plugin for CarbonPlugin {
     fn build(&self, app: &mut App) {
+        install_default_font(app);
         app.init_resource::<CarbonTheme>()
             .init_resource::<bevy::picking::cursor::OverrideCursor>()
             .add_observer(crate::drag::drag_windows)
             .add_observer(crate::drag::start_drag_cursor)
             .add_observer(crate::drag::end_drag_cursor)
+            .init_resource::<crate::item_drag::CarbonItemDrag>()
+            .add_observer(crate::item_drag::start_item_drag)
+            .add_observer(crate::item_drag::move_item_drag)
+            .add_observer(crate::item_drag::enter_drop_target)
+            .add_observer(crate::item_drag::leave_drop_target)
+            .add_observer(crate::item_drag::drop_item)
+            .add_observer(crate::item_drag::end_item_drag)
+            .add_observer(crate::item_drag::drop_on_activated_target)
             .add_systems(
                 Update,
                 (
@@ -210,8 +253,18 @@ impl Plugin for CarbonPlugin {
                 ),
             )
             .init_resource::<crate::reference::CarbonReferenceCard>()
+            .init_resource::<crate::reference::CarbonGlossary>()
+            .init_resource::<crate::reference::CarbonReveal>()
+            .init_resource::<crate::strings::CarbonStrings>()
+            .init_resource::<crate::markup::CarbonReferenceIndex>()
             .init_resource::<crate::navigation::CarbonNavigation>()
-            .add_systems(Startup, crate::navigation::setup_arrow_navigation)
+            .add_systems(
+                Startup,
+                (
+                    crate::navigation::setup_arrow_navigation,
+                    crate::item_drag::setup_keyboard_item_drag,
+                ),
+            )
             // Card input runs after the game's Update input, which leaves Escape
             // to an open card. Card and rich-text content are filled before
             // layout, so a change is laid out the same frame; the card is then
@@ -223,13 +276,23 @@ impl Plugin for CarbonPlugin {
                         crate::reference::handle_reference_input,
                         crate::reference::project_reference_card,
                         crate::rich_text::project_rich_text,
+                        crate::strings::project_localized_text,
+                        crate::form::sync_dropdowns,
+                        crate::form::sync_text_field_placeholders,
+                        crate::form::style_text_field_cursors,
+                        crate::item_drag::project_item_drag,
                     )
                         .chain()
                         .before(bevy::ui::UiSystems::Layout),
+                    crate::widgets::fit_item_grid_columns.before(bevy::ui::UiSystems::Layout),
                     crate::reference::position_reference_card.after(bevy::ui::UiSystems::Layout),
                     // Uses this frame's visibility, so a window that just
                     // opened or closed moves focus at once.
                     crate::navigation::keep_focus_in_open_window
+                        .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+                    // Same visibility, so stacking or closing a window
+                    // never shows two dimmed backdrops for a frame.
+                    crate::layout::dim_behind_topmost_window
                         .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                 ),
             );

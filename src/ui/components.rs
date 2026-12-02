@@ -15,24 +15,26 @@ pub(super) struct OverlayRoot(pub(super) UiLayer);
 
 #[derive(Component, Default, Clone)]
 pub(super) struct PopupRoot;
+/// A destination button in the fast travel window.
 #[derive(Component, Default, Clone)]
 pub(super) struct FastTravelButton(pub(super) ZoneKind);
-#[derive(Component, Default, Clone)]
-pub(super) struct FastTravelMenu;
 #[derive(Component, Default, Clone)]
 pub(super) struct MinimapZoneDot(pub(super) ZoneKind);
 
 #[derive(Component, Clone, Copy, Default)]
 pub(super) struct MinimapExplorationDot(pub(super) i32, pub(super) i32);
 
+/// The interaction prompt row whose Use button was pressed this frame.
 #[derive(Resource, Default)]
-pub(super) struct PopupConfirmRequested(pub(super) bool);
+pub(super) struct PopupConfirmRequested(pub(super) Option<usize>);
 
 #[derive(Resource, Default)]
 pub(super) struct ExplorationDebugPanelState {
     pub(super) visible: bool,
 }
 
+/// Whether the Developer section of Settings is expanded. It collapses when
+/// Settings closes.
 #[derive(Resource, Default)]
 pub(super) struct DeveloperSettingsPanelState {
     pub(super) expanded: bool,
@@ -41,20 +43,28 @@ pub(super) struct DeveloperSettingsPanelState {
 #[derive(Component, Default, Clone)]
 pub(super) struct DeveloperSettingsContentRoot;
 
+/// The button that shows or hides the Developer section.
+#[derive(Component, Default, Clone)]
+pub(super) struct DeveloperSettingsToggle;
+
+/// The UI scale slider in Settings, in percent.
+#[derive(Component, Default, Clone)]
+pub(super) struct UiScaleSlider;
+
 #[derive(Component, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PlayerSettingControl {
     #[default]
-    PanSensitivity,
-    ZoomSensitivity,
-    PitchSensitivity,
-    WalkSpeed,
-    SprintSpeed,
+    ZoomSpeed,
 }
 
 #[derive(Component, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PlayerSettingToggle {
     #[default]
     CameraAutoLock,
+    Navigation,
+    AutoPickupBundles,
+    /// The reveal-all cheat (`CheatSettings::reveal_all`), not a player setting.
+    RevealAll,
 }
 
 #[derive(Component, Default, Clone)]
@@ -156,6 +166,11 @@ mod tests {
         assert_eq!(view_model.config.seed, None);
     }
 }
+
+/// The Language setting's dropdown, filled with the languages by
+/// `language_dropdown_projection`.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct LanguageDropdown;
 
 /// Text showing the current primary binding of a rebindable action, such as
 /// the key in the interaction prompt. Filled by `sync_action_key_texts`.

@@ -1,15 +1,20 @@
 mod billboard;
+pub mod bundles;
 pub mod controls;
 mod environment;
 pub(crate) mod exploration;
+pub mod facts;
 mod npc;
 mod occlusion;
 mod persistence;
 pub(crate) mod pickups;
+mod preferences;
 mod spawning;
 mod systems;
+mod vision;
 mod world;
 
+pub mod character;
 pub mod inventory;
 pub mod navmesh;
 pub mod notifications;
@@ -27,12 +32,16 @@ use crate::{
     ui::{UiSet, stack::UiStack},
 };
 
-/// Selects whether a new gameplay session restores the quick-save or starts fresh.
+pub(crate) use persistence::has_saved_game;
+pub(crate) use systems::{ExitRequest, ExitTarget, fast_travel_block};
+
+/// Selects whether a new gameplay session restores the quick-save or starts
+/// fresh as the character chosen on the character creation screen.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum GameStartMode {
     #[default]
     QuickLoad,
-    NewGame,
+    NewGame(character::CharacterKind),
 }
 
 pub struct GameplayPlugin;
@@ -43,6 +52,7 @@ impl Plugin for GameplayPlugin {
             player::TrajectoryGizmoConfigGroup,
             GizmoConfig {
                 depth_bias: -1.0,
+                render_layers: player::trajectory_render_layers(),
                 ..default()
             },
         )
@@ -67,6 +77,9 @@ impl Plugin for GameplayPlugin {
         .register_type::<spawning::SpawnPoint>()
         .register_type::<billboard::Billboard>()
         .register_type::<billboard::SquashOnMove>()
+        .register_type::<vision::Wall>()
+        .register_type::<vision::Brush>()
+        .init_resource::<vision::VisionModel>()
         .init_resource::<spawning::WorldStartup>()
         .init_resource::<environment::EnvironmentAssets>()
         .init_resource::<zones::NearbyZone>()
@@ -77,8 +90,15 @@ impl Plugin for GameplayPlugin {
         .init_resource::<exploration::ActiveExplorationMap>()
         .init_resource::<exploration::ExplorationSession>()
         .init_resource::<inventory::InventoryModel>()
+        .init_resource::<character::PlayerCharacter>()
+        .init_resource::<inventory::InventoryRequest>()
+        .init_resource::<facts::WorldFacts>()
+        .init_resource::<facts::CheatSettings>()
         .init_resource::<pickups::NearbyPickup>()
         .init_resource::<pickups::PickupRequest>()
+        .init_resource::<bundles::NearbyBundle>()
+        .init_resource::<bundles::BundleRequest>()
+        .add_message::<inventory::GoodsDropped>()
         .add_message::<notifications::GameNotice>()
         .init_resource::<navmesh::ActiveNavMesh>()
         .init_resource::<shop::ShopModel>()
@@ -87,8 +107,13 @@ impl Plugin for GameplayPlugin {
         .init_resource::<player::MovementTarget>()
         .init_resource::<player::PlayerSettings>()
         .init_resource::<controls::Keybinds>()
-        .add_systems(Startup, controls::load_keybinds)
-        .add_systems(Last, controls::save_keybinds)
+        .init_resource::<ExitRequest>()
+        .add_systems(Update, systems::exit_on_window_close)
+        .add_systems(
+            Startup,
+            (controls::load_keybinds, preferences::load_settings),
+        )
+        .add_systems(Last, (controls::save_keybinds, preferences::save_settings))
         .add_systems(Startup, environment::load_assets)
         .add_systems(Update, environment::collect_assets)
         // Navmesh sources need final world-space transforms.
@@ -105,8 +130,13 @@ impl Plugin for GameplayPlugin {
         .add_systems(
             Update,
             (
+                inventory::apply_inventory_request,
+                inventory::keep_items_not_dropped,
+                bundles::spawn_dropped_goods,
+                bundles::apply_bundle_requests,
                 shop::apply_shop_request,
                 notifications::notify_capacity_changes,
+                facts::record_world_facts,
             )
                 .chain()
                 .after(UiSet::Input)
@@ -121,7 +151,7 @@ impl Plugin for GameplayPlugin {
         )
         .add_systems(
             Update,
-            npc::spawn_godo
+            npc::spawn_npcs
                 .after(spawning::apply_player_spawn_point)
                 .before(npc::chase_player)
                 .run_if(in_state(AppState::InGame)),
@@ -140,6 +170,8 @@ impl Plugin for GameplayPlugin {
                 player::move_player_to_target.run_if(gameplay_simulation_enabled),
                 npc::chase_player.run_if(gameplay_simulation_enabled),
                 navmesh::settle_agents_on_navmesh,
+                vision::rebuild_vision_model,
+                vision::hide_bodies_out_of_sight,
                 exploration::apply_tile_materials,
                 exploration::sync_ground_height,
                 player::follow_camera,
@@ -153,6 +185,13 @@ impl Plugin for GameplayPlugin {
                 pickups::update_pickup_states.run_if(gameplay_simulation_enabled),
                 pickups::detect_nearby_pickup.run_if(gameplay_simulation_enabled),
                 pickups::handle_pickup_request.run_if(gameplay_simulation_enabled),
+                (
+                    bundles::arm_dropped_bundles,
+                    bundles::detect_nearby_bundle,
+                    bundles::auto_pickup_bundles,
+                )
+                    .chain()
+                    .run_if(gameplay_simulation_enabled),
             )
                 .chain()
                 .after(UiSet::Input)
@@ -178,9 +217,11 @@ impl Plugin for GameplayPlugin {
         )
         .add_systems(
             Update,
-            systems::return_to_menu
+            (systems::save_and_quit_key, systems::exit_game)
+                .chain()
                 .run_if(in_state(AppState::InGame))
                 .after(exploration::process_travel_request)
+                .after(systems::exit_on_window_close)
                 .after(UiSet::Input),
         );
     }
@@ -199,7 +240,10 @@ fn gameplay_simulation_allowed(ui_state: &UiStack) -> bool {
         && !ui_state.game_menu_open()
         && !ui_state.exploration_setup_open()
         && !ui_state.inventory_open()
+        && !ui_state.glossary_open()
         && ui_state.active_panel().is_none()
+        && !ui_state.bundle_open()
+        && !ui_state.fast_travel_open()
 }
 
 fn camera_input_allowed(ui_state: &UiStack) -> bool {
@@ -238,6 +282,26 @@ mod tests {
         assert!(!gameplay_simulation_allowed(&ui));
 
         ui.remove(UiLayer::Panel(zones::ZoneKind::Shop));
+        assert!(gameplay_simulation_allowed(&ui));
+    }
+
+    #[test]
+    fn the_glossary_pauses_gameplay_until_closed() {
+        let mut ui = UiStack::default();
+        ui.push(UiLayer::Glossary);
+        assert!(!gameplay_simulation_allowed(&ui));
+
+        ui.remove(UiLayer::Glossary);
+        assert!(gameplay_simulation_allowed(&ui));
+    }
+
+    #[test]
+    fn the_fast_travel_window_pauses_gameplay_until_closed() {
+        let mut ui = UiStack::default();
+        ui.push(UiLayer::FastTravel);
+        assert!(!gameplay_simulation_allowed(&ui));
+
+        ui.remove(UiLayer::FastTravel);
         assert!(gameplay_simulation_allowed(&ui));
     }
 

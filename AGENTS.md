@@ -36,6 +36,15 @@ Read DESIGN.md before making architectural changes.
   [-1, 1] on each axis; use the object's location, rotation, and unapplied
   scale to define the world-space volume.
 
+## Strings and translations
+
+- Put player-facing text in `assets/strings/en.json` (see
+  `assets/strings/README.md`). Edit only the English file when changing text.
+- Do not edit translations (`de.json`, …) unless asked to translate. Then use
+  `tools/strings_diff.py` (`status`, `diff`, `apply`), which also keeps
+  `assets/strings/sources/<id>.json` current. Missing translations fall back
+  to English.
+
 ## Architecture
 
 - Follow the MVVM separation described in DESIGN.md.
@@ -53,7 +62,8 @@ Read DESIGN.md before making architectural changes.
   so it can be rebound in the keybinds menu. Do not test a `KeyCode` or
   `MouseButton` directly for anything the player triggers, except Escape and
   the left mouse button, which are fixed. Add new actions to `InputAction`
-  with defaults that do not clash with existing bindings.
+  with defaults that do not clash with existing bindings in the same
+  `ActionContext` (World or Interface).
 - New interactive UI must be reachable by keyboard: give focusable widgets a
   `TabIndex` and a `FocusIndicator`, and put them inside a Carbon `window`.
 

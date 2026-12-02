@@ -20,31 +20,47 @@ pub use collision::MovementBlocker;
 pub(super) use collision::{
     MovementContact, PLAYER_COLLIDER_RADIUS, move_with_collisions, movement_collision_contact,
 };
-pub(super) use destination::{TrajectoryGizmoConfigGroup, draw_move_trajectory};
+pub(super) use destination::{
+    TrajectoryGizmoConfigGroup, draw_move_trajectory, gameplay_camera_render_layers,
+    trajectory_render_layers,
+};
 pub(super) use movement::{MovementTarget, move_player_to_target, set_move_target_from_cursor};
 pub(super) use visual::{PLAYER_VISUAL_HEIGHT, PlayerVisual, sync_player_visual};
 
 pub const INTERACTION_HEIGHT: f32 = 1.7;
 
-#[derive(Resource, Clone, Copy, Debug)]
+/// Player preferences, changed in Settings and saved to `settings.txt`
+/// (`gameplay::preferences`).
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct PlayerSettings {
-    pub camera_pan_sensitivity: f32,
-    pub camera_zoom_sensitivity: f32,
-    pub camera_pitch_sensitivity: f32,
+    /// Multiplier for how far one scroll line zooms; scrolling moves the
+    /// camera closer and tilts it together.
+    pub camera_zoom_speed: f32,
     pub camera_auto_lock: bool,
-    pub walk_speed: f32,
-    pub sprint_speed: f32,
+    /// Click-to-move routes along the navmesh around obstacles. When false,
+    /// the destination is the clicked point and the player walks straight
+    /// toward it (still kept on the walkable area by collision).
+    pub navigation_enabled: bool,
+    /// Walking up to a bundle that fits in the inventory picks it up; one
+    /// the player dropped only after they have walked away and come back.
+    pub auto_pickup_bundles: bool,
+    /// Size of the whole interface: 1.0 is 100 %, within `UI_SCALE_RANGE`.
+    pub ui_scale: f32,
 }
+
+/// Allowed values of `PlayerSettings::camera_zoom_speed`.
+pub const ZOOM_SPEED_RANGE: std::ops::RangeInclusive<f32> = 0.25..=3.0;
+/// Allowed values of `PlayerSettings::ui_scale`.
+pub const UI_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.75..=1.5;
 
 impl Default for PlayerSettings {
     fn default() -> Self {
         Self {
-            camera_pan_sensitivity: 0.0025,
-            camera_zoom_sensitivity: 0.65,
-            camera_pitch_sensitivity: 0.02,
+            camera_zoom_speed: 1.0,
             camera_auto_lock: true,
-            walk_speed: 5.0,
-            sprint_speed: 8.0,
+            navigation_enabled: true,
+            auto_pickup_bundles: false,
+            ui_scale: 1.25,
         }
     }
 }

@@ -1,257 +1,252 @@
-//! Reference-card entries for game terms. Entries link to each other, so the
-//! card can be followed from one term to the next (Gold → Shop → Wood …).
+//! The glossary: game terms and their reference-card entries. Each term has
+//! a stable key (`GlossaryId::key`) used as its strings key
+//! (`glossary.<key>.*` in `assets/strings/`) and as its id in `[label](id)`
+//! links. The text (title, category, description, facts) lives in the
+//! strings database; this module keeps what is not text: icon, colour,
+//! related terms, and the world fact that must be known before the term is
+//! listed (`requires`, a `WorldFact` key; see `gameplay/facts.rs`).
 //!
 //! The wording describes current gameplay rules from `gameplay/`; keep it in
 //! step when those rules change. Weight facts are checked by a test.
 
-use delta_slayers_ui::{
-    CarbonHighlight, CarbonIcon, CarbonReference, ReferenceBody, ReferenceSpan,
-    ReferenceSpan::{Link, Text},
-};
+use delta_slayers_ui::{CarbonHighlight, CarbonIcon, CarbonReference, ReferenceBody};
+
+use crate::gameplay::facts::WorldFact;
+
+/// Stable identity of a glossary term. Its text lives in the strings database
+/// under `glossary.<key>`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(super) enum GlossaryId {
+    #[default]
+    Gold,
+    Wood,
+    Stone,
+    Resources,
+    Capacity,
+    Pickups,
+    Shop,
+    FastTravel,
+    Portals,
+}
+
+impl GlossaryId {
+    /// Every term, in the order the glossary window lists them.
+    pub(super) const ALL: [Self; 9] = [
+        Self::Capacity,
+        Self::FastTravel,
+        Self::Gold,
+        Self::Pickups,
+        Self::Portals,
+        Self::Resources,
+        Self::Shop,
+        Self::Stone,
+        Self::Wood,
+    ];
+
+    /// Stable identifier, strings key, and link id. Never change it: strings
+    /// files and links refer to it.
+    pub(super) const fn key(self) -> &'static str {
+        match self {
+            Self::Gold => "gold",
+            Self::Wood => "wood",
+            Self::Stone => "stone",
+            Self::Resources => "resources",
+            Self::Capacity => "capacity",
+            Self::Pickups => "pickups",
+            Self::Shop => "shop",
+            Self::FastTravel => "fast-travel",
+            Self::Portals => "portals",
+        }
+    }
+
+    pub(super) const fn entry(self) -> &'static CarbonReference {
+        match self {
+            Self::Gold => &GOLD,
+            Self::Wood => &WOOD,
+            Self::Stone => &STONE,
+            Self::Resources => &RESOURCES,
+            Self::Capacity => &CAPACITY,
+            Self::Pickups => &PICKUPS,
+            Self::Shop => &SHOP,
+            Self::FastTravel => &FAST_TRAVEL,
+            Self::Portals => &PORTALS,
+        }
+    }
+
+    /// The term a reference-card entry explains, if it is in the glossary.
+    pub(super) fn of(entry: &CarbonReference) -> Option<Self> {
+        Self::ALL.into_iter().find(|id| id.entry() == entry)
+    }
+}
+
+const fn localized(
+    key: &'static str,
+    icon: CarbonIcon,
+    highlight: CarbonHighlight,
+) -> CarbonReference {
+    CarbonReference::localized(key, icon, highlight)
+}
 
 pub(super) static GOLD: CarbonReference = CarbonReference {
-    title: "Gold",
-    category: "Resource / Currency",
-    icon: CarbonIcon::Coin,
-    highlight: CarbonHighlight::Gold,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text("Coins the "),
-            Link("merchant", &SHOP),
-            Text(
-                " takes for every trade. They weigh almost nothing, so carrying a lot barely affects your ",
-            ),
-            Link("capacity", &CAPACITY),
-            Text("."),
-        ],
-        &[
-            Text("Collect gold from "),
-            Link("pickups", &PICKUPS),
-            Text(" in the world, or sell "),
-            Link("wood", &WOOD),
-            Text(", "),
-            Link("stone", &STONE),
-            Text(" and items at the shop."),
-        ],
-    ]),
-    facts_title: "Resource record",
-    facts: &[
-        ("Weight", "100 coins per capacity unit"),
-        ("Sources", "Pickups, selling goods"),
-        ("Used for", "Buying at the shop"),
-    ],
     related: &[&SHOP, &WOOD, &STONE],
+    ..localized("glossary.gold", CarbonIcon::Coin, CarbonHighlight::Gold)
 };
 
 pub(super) static WOOD: CarbonReference = CarbonReference {
-    title: "Wood",
-    category: "Resource / Material",
-    icon: CarbonIcon::Wood,
-    highlight: CarbonHighlight::Wood,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text("Common building material. Each piece counts toward your "),
-            Link("capacity", &CAPACITY),
-            Text("."),
-        ],
-        &[
-            Text("Gather it from wood "),
-            Link("pickups", &PICKUPS),
-            Text(", or buy it at the "),
-            Link("shop", &SHOP),
-            Text(". The merchant also buys it for "),
-            Link("gold", &GOLD),
-            Text("."),
-        ],
-    ]),
-    facts_title: "Resource record",
-    facts: &[
-        ("Weight", "1 capacity unit each"),
-        ("Sources", "Pickups, the shop"),
-    ],
     related: &[&STONE, &GOLD, &CAPACITY],
+    ..localized("glossary.wood", CarbonIcon::Wood, CarbonHighlight::Wood)
 };
 
 pub(super) static STONE: CarbonReference = CarbonReference {
-    title: "Stone",
-    category: "Resource / Material",
-    icon: CarbonIcon::Stone,
-    highlight: CarbonHighlight::Stone,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text("Sturdy building material, heavier to carry than "),
-            Link("wood", &WOOD),
-            Text("."),
-        ],
-        &[
-            Text("Gather it from stone "),
-            Link("pickups", &PICKUPS),
-            Text(", or buy it at the "),
-            Link("shop", &SHOP),
-            Text(". The merchant also buys it for "),
-            Link("gold", &GOLD),
-            Text("."),
-        ],
-    ]),
-    facts_title: "Resource record",
-    facts: &[
-        ("Weight", "1.5 capacity units each"),
-        ("Sources", "Pickups, the shop"),
-    ],
     related: &[&WOOD, &GOLD, &CAPACITY],
+    ..localized("glossary.stone", CarbonIcon::Stone, CarbonHighlight::Stone)
 };
 
 pub(super) static CAPACITY: CarbonReference = CarbonReference {
-    title: "Capacity",
-    category: "Inventory rule",
-    icon: CarbonIcon::Inventory,
-    highlight: CarbonHighlight::Accent,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text("How much you can carry. Every "),
-            Link("resource", &RESOURCES),
-            Text(" and item you hold adds its weight."),
-        ],
-        &[
-            Text(
-                "Over capacity you cannot move, use portals, or fast travel until you drop or sell something. ",
-            ),
-            Link("Pickups", &PICKUPS),
-            Text(" that would take you over are refused, but purchases at the "),
-            Link("shop", &SHOP),
-            Text(" are not."),
-        ],
-    ]),
-    facts_title: "Inventory rule",
-    facts: &[
-        ("Limit", "100 capacity units"),
-        ("Over the limit", "Movement and travel blocked"),
-        ("Pickups", "Refused past the limit"),
-        ("Purchases", "Allowed past the limit"),
-    ],
     related: &[&RESOURCES, &GOLD, &WOOD, &STONE],
+    ..localized(
+        "glossary.capacity",
+        CarbonIcon::Inventory,
+        CarbonHighlight::Accent,
+    )
 };
 
 pub(super) static SHOP: CarbonReference = CarbonReference {
-    title: "Shop",
-    category: "Location / Town",
-    icon: CarbonIcon::Trade,
-    highlight: CarbonHighlight::Accent,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text("The merchant sells "),
-            Link("wood", &WOOD),
-            Text(", "),
-            Link("stone", &STONE),
-            Text(" and a few items, and buys your goods. Every trade is paid in "),
-            Link("gold", &GOLD),
-            Text("."),
-        ],
-        &[
-            Text(
-                "Stand inside the shop and press E to trade. Stock is restored each session. Buying can take you over ",
-            ),
-            Link("capacity", &CAPACITY),
-            Text("."),
-        ],
-    ]),
-    facts_title: "Location record",
-    facts: &[("Currency", "Gold"), ("Open with", "E inside the shop")],
     related: &[&GOLD, &CAPACITY],
+    requires: Some(WorldFact::VisitedShop.key()),
+    ..localized("glossary.shop", CarbonIcon::Trade, CarbonHighlight::Accent)
 };
 
 pub(super) static PICKUPS: CarbonReference = CarbonReference {
-    title: "Pickups",
-    category: "World object",
-    icon: CarbonIcon::Search,
-    highlight: CarbonHighlight::Accent,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text(
-                "Objects in the world you can gather from. Stand next to one and press E to take one ",
-            ),
-            Link("gold", &GOLD),
-            Text(", "),
-            Link("wood", &WOOD),
-            Text(" or "),
-            Link("stone", &STONE),
-            Text("."),
-        ],
-        &[
-            Text(
-                "Some run out, others refill after a short cooldown. A pickup is refused if it would take you over ",
-            ),
-            Link("capacity", &CAPACITY),
-            Text("."),
-        ],
-    ]),
-    facts_title: "",
-    facts: &[],
     related: &[&GOLD, &WOOD, &STONE, &CAPACITY],
+    ..localized(
+        "glossary.pickups",
+        CarbonIcon::Search,
+        CarbonHighlight::Accent,
+    )
 };
 
 pub(super) static RESOURCES: CarbonReference = CarbonReference {
-    title: "Resources",
-    category: "Inventory",
-    icon: CarbonIcon::Inventory,
-    highlight: CarbonHighlight::Accent,
-    body: ReferenceBody::Paragraphs(&[
-        &[
-            Text("Resources stack by type, and their quantities count toward your "),
-            Link("capacity", &CAPACITY),
-            Text("."),
-        ],
-        &[
-            Text("Current resources are "),
-            Link("gold", &GOLD),
-            Text(", "),
-            Link("wood", &WOOD),
-            Text(" and "),
-            Link("stone", &STONE),
-            Text(". Dimmed entries are placeholders for resources planned later."),
-        ],
-    ]),
-    facts_title: "",
-    facts: &[],
     related: &[&GOLD, &WOOD, &STONE, &CAPACITY],
+    ..localized(
+        "glossary.resources",
+        CarbonIcon::Inventory,
+        CarbonHighlight::Accent,
+    )
 };
 
-static PLACEHOLDER_BODY: &[&[ReferenceSpan]] = &[&[
-    Text(
-        "A resource planned for later in development, shown only to preview the inventory layout. It cannot be obtained yet. See ",
-    ),
-    Link("resources", &RESOURCES),
-    Text("."),
-]];
+pub(super) static FAST_TRAVEL: CarbonReference = CarbonReference {
+    related: &[&PORTALS, &CAPACITY, &SHOP],
+    ..localized(
+        "glossary.fast-travel",
+        CarbonIcon::Map,
+        CarbonHighlight::Accent,
+    )
+};
 
-/// Entry for a placeholder resource in the inventory grid.
-pub(super) const fn placeholder_resource(label: &'static str, icon: CarbonIcon) -> CarbonReference {
+pub(super) static PORTALS: CarbonReference = CarbonReference {
+    related: &[&FAST_TRAVEL, &PICKUPS, &CAPACITY],
+    ..localized(
+        "glossary.portals",
+        CarbonIcon::Compass,
+        CarbonHighlight::Accent,
+    )
+};
+
+/// Entry for a placeholder resource in the inventory grid. `title_key` names
+/// the resource in the strings database; the shared category and description
+/// are `placeholder_resource.category` and `.body`.
+pub(super) const fn placeholder_resource(
+    title_key: &'static str,
+    icon: CarbonIcon,
+) -> CarbonReference {
     CarbonReference {
-        title: label,
-        category: "Placeholder resource",
+        title: title_key,
+        category: "placeholder_resource.category",
         icon,
         highlight: CarbonHighlight::Quiet,
-        body: ReferenceBody::Paragraphs(PLACEHOLDER_BODY),
+        body: ReferenceBody::Plain("placeholder_resource.body"),
         facts_title: "",
         facts: &[],
         related: &[],
+        requires: None,
+        details: None,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gameplay::inventory::{
-        CAPACITY_SUBUNITS_PER_UNIT, DEFAULT_MAX_CAPACITY, ResourceKind, format_capacity,
+    use crate::{
+        gameplay::inventory::{
+            CAPACITY_SUBUNITS_PER_UNIT, DEFAULT_MAX_CAPACITY, ResourceKind, format_capacity,
+        },
+        ui::strings::TestText,
     };
 
-    fn fact(entry: &CarbonReference, label: &str) -> &'static str {
-        entry
+    fn fact(id: GlossaryId, label: &str) -> String {
+        let mut text = TestText::english();
+        text.reveal.reveal_all = true;
+        id.entry()
+            .resolve(&text.text())
             .facts
-            .iter()
-            .find(|(name, _)| *name == label)
-            .map(|(_, value)| *value)
+            .into_iter()
+            .find(|(name, _)| name == label)
+            .map(|(_, value)| value)
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn every_term_has_a_unique_key_and_english_text() {
+        let text = TestText::english();
+        let english = text.strings.base();
+        for (index, id) in GlossaryId::ALL.into_iter().enumerate() {
+            let key = id.entry().strings_key().unwrap();
+            assert_eq!(key, format!("glossary.{}", id.key()));
+            for part in ["title", "category", "body"] {
+                assert!(
+                    english.values.contains_key(&format!("{key}.{part}")),
+                    "en.json lacks {key}.{part}"
+                );
+            }
+            for other in &GlossaryId::ALL[index + 1..] {
+                assert_ne!(id.key(), other.key());
+                assert_ne!(
+                    id.entry().resolved_title(&text.text()),
+                    other.entry().resolved_title(&text.text())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn entries_map_back_to_their_terms() {
+        for id in GlossaryId::ALL {
+            assert_eq!(GlossaryId::of(id.entry()), Some(id));
+        }
+        let tip = CarbonReference::tip("Fast travel", "Not a glossary entry.");
+        assert_eq!(GlossaryId::of(&tip), None);
+    }
+
+    #[test]
+    fn related_entries_and_requirements_are_valid() {
+        for id in GlossaryId::ALL {
+            let entry = id.entry();
+            for target in entry.related {
+                assert!(
+                    GlossaryId::of(target).is_some(),
+                    "{} relates outside the glossary",
+                    id.key()
+                );
+            }
+            if let Some(key) = entry.requires {
+                assert!(
+                    WorldFact::from_key(key).is_some(),
+                    "{} requires an unknown fact",
+                    id.key()
+                );
+            }
+        }
     }
 
     #[test]
@@ -260,18 +255,21 @@ mod tests {
             ResourceKind::Gold.capacity_subunits_per_unit() * 100,
             CAPACITY_SUBUNITS_PER_UNIT
         );
-        assert!(fact(&GOLD, "Weight").starts_with("100 coins"));
-        for (entry, kind) in [(&WOOD, ResourceKind::Wood), (&STONE, ResourceKind::Stone)] {
+        assert!(fact(GlossaryId::Gold, "Weight").starts_with("100 coins"));
+        for (id, kind) in [
+            (GlossaryId::Wood, ResourceKind::Wood),
+            (GlossaryId::Stone, ResourceKind::Stone),
+        ] {
             let units = format_capacity(kind.capacity_subunits_per_unit());
             let units = units.trim_end_matches('0').trim_end_matches('.');
             assert!(
-                fact(entry, "Weight").starts_with(&format!("{units} capacity unit")),
+                fact(id, "Weight").starts_with(&format!("{units} capacity unit")),
                 "{} weight fact should say {units}",
-                entry.title
+                id.key()
             );
         }
         let limit = format_capacity(DEFAULT_MAX_CAPACITY);
         let limit = limit.trim_end_matches('0').trim_end_matches('.');
-        assert!(fact(&CAPACITY, "Limit").starts_with(limit));
+        assert!(fact(GlossaryId::Capacity, "Limit").starts_with(limit));
     }
 }
